@@ -1151,8 +1151,13 @@ export class MiaStudyView extends ItemView {
       const time = nextDue ? ` · 가장 이른 다음 복습 ${nextDue.toLocaleString("ko-KR")}` : "";
       parent.createEl("p", { text: `${label} · ${matching.length}개${time}`, cls: "mia-muted" });
     }
-    const browse = parent.createEl("button", { text: "암기 모드로 보기", cls: "mod-cta" });
-    browse.disabled = !ids.some(id => this.plugin.index.questionById(id));
+    const actions = parent.createDiv({ cls: "mia-inline-actions" });
+    const disabled = !ids.some(id => this.plugin.index.questionById(id));
+    const recall = actions.createEl("button", { text: "기한·상한 무시하고 지금 시험 보기", cls: "mod-cta" });
+    recall.disabled = disabled;
+    recall.addEventListener("click", () => this.startReview(ids, "recall", true));
+    const browse = actions.createEl("button", { text: "암기 모드로 보기" });
+    browse.disabled = disabled;
     browse.addEventListener("click", () => this.startReview(ids, "browse"));
   }
 

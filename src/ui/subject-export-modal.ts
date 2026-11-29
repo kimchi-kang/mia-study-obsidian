@@ -44,10 +44,11 @@ export class SubjectExportModal extends Modal {
           status.empty();
           status.createEl("p", { text: `${result.count}문제 저장 완료: ${result.path}` });
           for (const warning of result.warnings) status.createEl("p", { text: warning, cls: "mia-muted" });
-          status.createEl("button", { text: "파일 열기", attr: { type: "button" } }).addEventListener("click", () => {
+          const actions = status.createDiv({ cls: "mia-inline-actions" });
+          actions.createEl("button", { text: "파일 열기", attr: { type: "button" } }).addEventListener("click", () => {
             void (result.openFile ? result.openFile() : this.app.workspace.openLinkText(result.path, "", false)).catch((error: unknown) => new Notice(`파일 열기 실패: ${errorMessage(error)}`));
           });
-          if (result.revealFile) status.createEl("button", { text: "저장 폴더에서 보기", attr: { type: "button" } }).addEventListener("click", () => {
+          if (result.revealFile) actions.createEl("button", { text: "저장 폴더에서 보기", attr: { type: "button" } }).addEventListener("click", () => {
             try { result.revealFile?.(); }
             catch (error) { new Notice(`저장 폴더 열기 실패: ${errorMessage(error)}`); }
           });

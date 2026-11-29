@@ -48,7 +48,7 @@ export class KeywordMeaningModal extends Modal {
           section.createEl("p", { text: "아직 의미가 적혀 있지 않습니다. 편집에서 의미를 적으면 여기에 보입니다.", cls: "mia-muted" });
         }
         const actions = this.contentEl.createDiv({ cls: "mia-preview-actions" });
-        actions.createEl("button", { text: "닫기", cls: "mod-cta" }).addEventListener("click", () => this.close());
+        actions.createEl("button", { text: "닫기" }).addEventListener("click", () => this.close());
         const open = actions.createEl("button", { text: "키워드 노트 열기" });
         open.addEventListener("click", async () => {
           try {

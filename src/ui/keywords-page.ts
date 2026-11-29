@@ -117,11 +117,16 @@ export function renderKeywords(ctx: StudyPageContext, root: HTMLElement): void {
         const details = card.createEl("details", { cls: "mia-keyword-questions" });
         details.addEventListener("click", (event) => event.stopPropagation());
         details.createEl("summary", { text: "연결 문제 보기" });
-        for (const question of questions.slice(0, 300)) {
-          const questionButton = details.createEl("button");
-          renderQuestionHeading(ctx, questionButton, question);
-          questionButton.addEventListener("click", () => reportUiFailure(ctx.plugin.openQuestionDetail(question)));
-        }
+        let rendered = false;
+        details.addEventListener("toggle", () => {
+          if (!details.open || rendered) return;
+          rendered = true;
+          for (const question of questions.slice(0, 300)) {
+            const questionButton = details.createEl("button");
+            renderQuestionHeading(ctx, questionButton, question);
+            questionButton.addEventListener("click", () => reportUiFailure(ctx.plugin.openQuestionDetail(question)));
+          }
+        });
       }
     }
     if (!items.length) grid.createEl("p", {

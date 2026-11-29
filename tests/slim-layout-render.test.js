@@ -48,6 +48,30 @@ beforeEach(() => {
 });
 afterEach(() => { dom.window.close(); vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
+it("상세 창에서 관련 질문을 누르면 현재 창을 닫고 대상의 상세 창을 연다", async () => {
+  const { view } = await renderLayoutCase({});
+  const plugin = new MiaStudyPlugin();
+  plugin.app = view.app;
+  plugin.index = view.plugin.index;
+  plugin.store = view.plugin.store;
+  plugin.fsrs = view.plugin.fsrs;
+  plugin.loadKeywordMeanings = async () => new Map();
+  const [question, target] = plugin.index.registered;
+
+  await plugin.openQuestionDetail(question);
+  const original = document.querySelector(".modal.mia-detail-modal");
+  await vi.waitFor(() => expect(original.querySelector("button.mia-detail-related-row")?.textContent).toContain(target.heading));
+  original.querySelector("button.mia-detail-related-row").click();
+
+  expect(original.isConnected).toBe(false);
+  await vi.waitFor(() => {
+    const details = document.querySelectorAll(".modal.mia-detail-modal");
+    expect(details).toHaveLength(1);
+    expect(details[0].querySelector(".modal-title")?.textContent).toBe(target.heading);
+  });
+  document.querySelector(".modal.mia-detail-modal .modal-close-button").click();
+});
+
 it("문제 페이지와 필터만 목록 모션을 실행하고 검색·조합 입력과 외부 재렌더에서는 실행하지 않는다", async () => {
   const { view, root } = await renderLayoutCase({ route: "questions" });
   const registered = view.plugin.index.registered;

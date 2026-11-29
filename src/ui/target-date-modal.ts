@@ -37,7 +37,7 @@ export class TargetDateModal extends KeyboardAwareModal {
     });
     const actions = form.createDiv({ cls: "mia-inline-actions mia-keyboard-actions mia-target-actions" });
     actions.createEl("button", { text: "취소", attr: { type: "button" } }).onclick = () => this.close();
-    const submit = actions.createEl("button", { text: "저장", attr: { type: "submit" } });
+    const submit = actions.createEl("button", { text: "저장", cls: "mod-cta", attr: { type: "submit" } });
     form.addEventListener("submit", async event => {
       event.preventDefault();
       if (submit.disabled) return;

@@ -564,7 +564,7 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-resume-card .mia-card-label { grid-column: 1; margin: 0 0 6px; }
 .mia-view .mia-subject-card { gap: 12px; padding: 18px; }
 .mia-view .mia-subject-total { flex-shrink: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
-.mia-view.mia-view .mia-subject-card > .mia-inline-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+.mia-view.mia-view .mia-subject-card > .mia-inline-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 80px), 1fr)); gap: 8px; margin-top: 4px; }
 .mia-view .mia-subject-card > strong { font-size: 1.12em; font-weight: 700; letter-spacing: -.01em; }
 .mia-view .mia-hero-count strong { font-variant-numeric: tabular-nums; }
 .mia-view .mia-subject-heading strong { min-width: 0; letter-spacing: -.01em; overflow-wrap: anywhere; font-family: var(--mia-head); font-weight: 800; font-size: 1.25em; }
@@ -590,14 +590,13 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-view .mia-count-chip { font-weight: 800; padding: 1px 10px; }
 .mia-view .mia-hero .mia-resume-card { display: grid; margin: var(--mia-card-gap) 0 0; padding: 12px 16px; }
 .mia-view .mia-weak-hint { flex: 1 1 240px; font-size: 14px; }
-.mia-view.mia-view .mia-subject-card > .mia-inline-actions > button { width: 100%; margin: 0; min-height: 40px; white-space: nowrap; }
+.mia-view.mia-view .mia-subject-card > .mia-inline-actions > button { width: 100%; margin: 0; min-height: 44px; }
 .mia-view .mia-hero-counts { display: grid; grid-template-columns: repeat(2, 200px); gap: 20px; }
 .mia-view .mia-hero-main > .mia-inline-actions > button.mod-cta { flex: 2 1 240px; min-height: 52px; font-size: 18px; font-weight: 900; }
 .mia-view .mia-hero-main > .mia-inline-actions > button:not(.mod-cta) { flex: 1 1 130px; }
 /* 2열 격자(좁은 화면)에서 시작 버튼 아래 보조 버튼이 하나뿐이면 반쪽으로 남지 않게 줄 전체를 쓴다. */
 .mia-view .mia-hero-main > .mia-inline-actions > button.mod-cta:first-child + button:last-child { grid-column: 1 / -1; }
 .mia-view .mia-hero .mia-resume-card > button.mia-secondary-action { min-height: 44px; }
-.mia-view.mia-view .mia-subject-card > .mia-inline-actions > button:nth-child(-n+2) { min-height: 44px; }
 .mia-view .mia-hero-count { box-sizing: border-box; min-height: 200px; padding: 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-height: 320px; }
 .mia-view .mia-hero-main { min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; justify-content: center; padding: 20px 24px; background: var(--mia-panel); }
 
@@ -953,9 +952,9 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-view .mia-ratings .mia-grade-key { color: inherit; background: transparent; font-weight: 800; }
 .mia-view .mia-undo-feedback { font-weight: 800; }
 .mia-view .mia-related-item:last-child { padding-bottom: 10px; }
-.mia-view .mia-related-item .mia-related-open { flex-direction: column-reverse; padding: 0; border: 0; }
+.mia-view .mia-related-item .mia-related-open { flex-direction: column-reverse; padding: 0; border: 0; box-shadow: none; }
 .mia-view .mia-card-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; padding-bottom: 12px; }
-.mia-view .mia-related-item { flex-direction: column; flex-wrap: nowrap; gap: 8px; padding: 10px 12px; background: var(--mia-panel); }
+.mia-view .mia-related-item { flex-direction: column; flex-wrap: nowrap; gap: 8px; padding: 10px 12px; border-radius: var(--mia-radius-s); background: var(--mia-panel); }
 
 .mia-view .mia-auto-advance { display: inline-block; margin-left: 6px; padding: 0 3px; font-size: 10px; line-height: 1; white-space: nowrap; cursor: pointer; font-variant-numeric: tabular-nums; }
 
@@ -1076,8 +1075,10 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
   min-width: 64px;
   font-variant-numeric: tabular-nums;
 }
-.mia-interview-overlay button[data-action="enter-review"],
 .mia-interview-overlay button[aria-current="step"] { color: var(--mia-accent-text); font-weight: 700; }
+/* 완료 화면의 주 행동은 파란 면 + 흰 글자, 녹음을 지우는 종료는 경고 글자색으로 구분한다. */
+.mia-interview-overlay button.mod-cta { background: var(--mia-blue); color: var(--mia-on-color); font-weight: 700; }
+.mia-interview-overlay button.mod-warning { color: var(--mia-danger-text); }
 .mia-interview-overlay button:is([data-action="toggle-retry"], [data-action="toggle-autoplay"])[aria-pressed="true"] {
   color: var(--mia-accent-text);
   box-shadow: var(--mia-shadow-inset);
@@ -1586,7 +1587,7 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-target-date-form .mia-target-subject { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .mia-target-date-form > .mia-target-actions { position: sticky; bottom: 0; z-index: 2; padding-block: 8px; }
 .modal .mia-target-date-form button, .modal.mia-target-delete-modal button { min-width: 44px; }
-.modal .mia-target-date-form button[type="submit"] { color: var(--mia-accent-text); }
+.modal .mia-target-date-form button[type="submit"]:not(.mod-cta) { color: var(--mia-accent-text); }
 
 /* 8. Responsive panes, phones and tablets */
 @media (min-width: 641px) and (max-width: 1100px) {
@@ -2068,7 +2069,9 @@ body.is-phone.mia-phone-navbar-hidden .mobile-navbar { display: none; }
 .mia-view[data-device="phone"].mia-route-study .mia-card-header .mia-session-edit-actions { position: absolute; top: 8px; right: 8px; margin: 0; z-index: 1; }
 .mia-view[data-device="phone"].mia-route-study .mia-card-header .mia-card-context { float: right; box-sizing: border-box; max-width: calc(100% - 130px); margin: 2px 64px 0 8px; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; text-align: right; font-size: 11px; line-height: 1.3; }
 .mia-view[data-device="phone"].mia-route-study .mia-study-card .mia-card-label { margin-bottom: 4px; }
-.mia-view[data-device="phone"].mia-route-study .mia-study-card .mia-question-section > h2 { padding-right: 56px; clear: both; margin: 0 0 8px; font-size: clamp(19px, 5.4vw, 22px); line-height: 1.35; }
+.mia-view[data-device="phone"].mia-route-study .mia-study-card .mia-question-section > h2 { clear: both; margin: 0 0 8px; font-size: clamp(19px, 5.4vw, 22px); line-height: 1.35; }
+/* 모서리 편집 버튼은 제목 첫 줄과만 겹친다. 첫 줄에만 버튼 폭만큼 자리를 비워 두고 둘째 줄부터는 카드 폭을 다 쓴다. */
+.mia-view[data-device="phone"].mia-route-study .mia-study-card .mia-question-section > h2::before { content: ""; float: right; width: 52px; height: 1em; }
 .mia-view[data-device="phone"].mia-route-study .mia-recall-prompt { margin: 8px 0 4px; }
 
 /* The answer label stays inline with the first paragraph on phones. */

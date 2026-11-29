@@ -20,11 +20,16 @@ export class QuestionDetailModal extends Modal {
     meanings: ReadonlyMap<string, string>,
     actions: QuestionDetailActions,
     modalOpenGuard = new ModalOpenGuard(),
+    openRelated?: (question: RegisteredQuestion) => void,
   ) {
     super(app);
     this.detail = new QuestionDetailView(app, { question, review, recommendations, meanings, actions }, {
       afterAction: () => this.close(),
       afterMutation: () => this.close(),
+      ...(openRelated && { openRelated: (target) => {
+        this.close();
+        openRelated(target);
+      } }),
     }, modalOpenGuard);
     this.setTitle(question.heading);
   }

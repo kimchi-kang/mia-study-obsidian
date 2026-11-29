@@ -402,10 +402,15 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
       const subjects = [...new Set([...(question ? [question.subject] : []), ...this.listSubjects()])];
       const meanings = question ? await this.loadKeywordMeanings(question) : new Map<string, string>();
       if (isActive && !isActive()) return null;
+      let onEditConnections: (() => void) | undefined;
       if (question) {
         const current = question.id ? this.index.questionById(question.id) : undefined;
         if (!current) throw new Error("원본 문제를 찾을 수 없습니다. 삭제 또는 ID 충돌 여부를 확인하세요.");
         assertQuestionUnchanged(question, current);
+        onEditConnections = () => {
+          // 학습 화면의 복귀 처리가 포커스를 돌려준 뒤 연결 편집 창을 연다.
+          queueMicrotask(() => { void openEditorWithNotice("문제 연결", () => this.openFollowUpEditor(current)); });
+        };
       }
       let editorPath = question?.filePath;
       const pendingSubjectNotes = new Map<string, string>();
@@ -455,6 +460,7 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
         (keyword, subject) => this.keywords.loadReferenceMeaning(
           keyword.target, editorPath ?? `${this.managedRoot}/${subject}/문제은행.md`, keyword.label,
         ),
+        onEditConnections,
       );
     });
   }
@@ -568,7 +574,8 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
   async openQuestionDetail(question: QuestionRecord & { id: string }): Promise<void> {
     await this.modalOpenGuard.openAsync(dialogKey("question-detail", question.id), async () => {
       const { question: current, review, recommendations, meanings, actions } = await this.questionDetailSource(question);
-      return new QuestionDetailModal(this.app, current, review, recommendations, meanings, actions, this.modalOpenGuard);
+      return new QuestionDetailModal(this.app, current, review, recommendations, meanings, actions, this.modalOpenGuard,
+        (target) => { this.openQuestionDetail(target).catch((error: unknown) => new Notice(`관련 질문을 열지 못했습니다: ${errorMessage(error)}`)); });
     });
   }
 

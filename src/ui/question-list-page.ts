@@ -301,6 +301,7 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
         // A saved rating or reset changes the store, which re-renders this page and rebuilds the panel
         // from `selectedId`; refetching here would run against the DOM that render is about to replace.
         afterMutation: () => {},
+        openRelated: openRelated,
       }, ctx.plugin.modalOpenGuard);
       const rendering = detail.render(panel, title, component, () => revision === panelRevision && panel.isConnected);
       const body = panel.querySelector<HTMLElement>(".mia-detail-scroll");
@@ -343,6 +344,14 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
     state.selectedId = question.id;
     markSelected();
     void showPanel(question);
+  };
+  // 관련 질문이 지금 검색·필터 결과에 없으면 패널로 고른 뒤 다음 목록 갱신 때 선택이 풀린다. 그런 문제는 상세 창으로 연다.
+  const openRelated = (question: RegisteredQuestion): void => {
+    const visible = queryQuestions(ctx.plugin.index.registered, ctx.plugin.store.reviews, ctx.plugin.fsrs, {
+      text: state.text, subject: state.subject, questionType: state.type, review: state.review, keyword: state.keyword, sort: state.sort,
+    }).some(item => item.id === question.id);
+    if (visible) openDetail(question);
+    else reportUiFailure(ctx.plugin.openQuestionDetail(question));
   };
   const renderList = (motion?: ListMotion) => {
     // Results own their Markdown resources; replacing a page must release the old ones.

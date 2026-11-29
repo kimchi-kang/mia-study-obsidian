@@ -155,7 +155,7 @@ describe("study layout rendered DOM", () => {
   });
   it.each([
     { route: "dashboard", cardSelector: ".mia-subject-card", items: ["이름 수정", "삭제"],
-      actions: ["시험", "암기"], edit: "openSubjectEditor", remove: "confirmDeleteSubject" },
+      actions: ["시험", "암기", "면접 연습"], edit: "openSubjectEditor", remove: "confirmDeleteSubject" },
     { route: "keywords", cardSelector: ".mia-keyword", items: ["편집", "삭제"],
       actions: ["연결 문제 시험", "연결 문제 암기"], edit: "openKeywordEditor", remove: "confirmDeleteKeyword" },
   ])("opens $route card management with pointer and keyboard clicks", async ({ route, cardSelector, items, actions, edit, remove }) => {

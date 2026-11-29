@@ -636,7 +636,7 @@ export class InterviewSession {
       actions.append(this.button("confirm-retry", `체크한 ${retryCount}문제 다시 면접 보기`, () => this.retryChecked()));
     }
     actions.append(
-      this.button("confirm-discard", retryOnly ? "그냥 종료" : "녹음 버리고 종료", () => this.close()),
+      this.button("confirm-discard", retryOnly ? "그냥 종료" : "녹음 버리고 종료", () => this.close(), "mod-warning"),
       this.button("confirm-continue", "계속 진행", () => this.dismissConfirm()),
     );
     card.append(actions);
@@ -846,7 +846,7 @@ export class InterviewSession {
     }
     const actions = this.element("div", "mia-interview-actions");
     actions.append(
-      this.button("enter-review", "리뷰 모드로 들어가기", () => this.handleKeyAction("enter-review")),
+      this.button("enter-review", "리뷰 모드로 들어가기", () => this.handleKeyAction("enter-review"), "mod-cta"),
       this.button("exit", "리뷰 없이 종료 (녹음 삭제)", () => this.close()),
     );
     card.append(actions);

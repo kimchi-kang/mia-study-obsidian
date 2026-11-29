@@ -161,13 +161,14 @@ export function renderDashboard(ctx: StudyPageContext, root: HTMLElement, overvi
         const original = modal.contentEl.createEl("textarea", { attr: { readonly: "true", rows: "10", "aria-label": "미완료 저장 복구용 JSON" } });
         original.value = JSON.stringify(pendingRecovery, null, 2);
         original.style.width = "100%";
-        const retry = modal.contentEl.createEl("button", { text: "최신 파일과 확인 후 저장 재시도" });
+        const recoveryActions = modal.contentEl.createDiv({ cls: "mia-inline-actions" });
+        const retry = recoveryActions.createEl("button", { text: "최신 파일과 확인 후 저장 재시도" });
         retry.addEventListener("click", async () => {
           retry.disabled = true;
           try { await ctx.plugin.store.retryPending(); await ctx.plugin.index.rebuild(); modal.close(); ctx.showDashboard(); }
           catch (error) { new Notice(`저장 재시도 실패: ${errorMessage(error)}`); retry.disabled = false; }
         });
-        modal.contentEl.createEl("button", { text: "닫기" }).addEventListener("click", () => modal.close());
+        recoveryActions.createEl("button", { text: "닫기" }).addEventListener("click", () => modal.close());
         return modal;
       });
     });
@@ -325,7 +326,7 @@ export function renderDashboard(ctx: StudyPageContext, root: HTMLElement, overvi
         ctx.startReview(subjectQuestions(ctx, subject).map(question => question.id), "browse");
       });
       if (!Platform.isPhone) {
-        card.createEl("button", { text: "면접 연습" }).addEventListener("click", event => {
+        subjectActions.createEl("button", { text: "면접 연습" }).addEventListener("click", event => {
           event.stopPropagation();
           ctx.openInterview({ scope: "subject", subject });
         });

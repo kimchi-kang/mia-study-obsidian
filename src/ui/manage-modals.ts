@@ -51,6 +51,7 @@ interface MeaningEdit {
   original: string;
   value?: string;
   loading?: Promise<void>;
+  input?: HTMLTextAreaElement;
 }
 
 export class SubjectEditorModal extends KeyboardAwareModal {
@@ -111,6 +112,7 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
     private readonly availableQuestions: ReadonlyArray<QuestionRecord & { id: string }> = [],
     private readonly onClosed?: () => void,
     private readonly loadMeaning?: (keyword: KeywordReference, subject: string) => Promise<string>,
+    private readonly onEditConnections?: () => void,
   ) {
     super(app, "long");
     this.subject = existing?.subject ?? subjects[0] ?? "";
@@ -168,8 +170,29 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
     keywordSetting("보조 키워드", "쉼표로 구분합니다.", text => {
       text.setPlaceholder("중앙값, 분포").setValue(this.subNames).onChange(value => { this.subNames = value; });
     }, () => this.subNames);
+    const { existing, onEditConnections } = this;
+    const initialValues = existing && onEditConnections
+      ? Array.from(this.contentEl.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("input, textarea, select"),
+        (input) => ({ input, value: input.value }))
+      : [];
     this.renderMeaningFields(meaningFields);
-    if (!this.existing && this.availableQuestions.length) this.renderFollowUpPicker();
+    if (!existing && this.availableQuestions.length) this.renderFollowUpPicker();
+    if (existing && onEditConnections) {
+      this.contentEl.createEl("h3", { text: "꼬리질문" });
+      new Setting(this.contentEl).setName(`연결된 꼬리질문 ${existing.followUpIds?.length ?? 0}개`)
+        .addButton((button) => button.setButtonText("연결 편집…").onClick(() => {
+          if (this.saving) return;
+          const meaningsChanged = [...this.meaningEdits.values()]
+            .some(({ input, original }) => input?.isConnected && input.value !== original.replace(/\r\n?/g, "\n"));
+          if (initialValues.some(({ input, value }) => input.value !== value) || meaningsChanged) {
+            status.addClass("mia-warning");
+            status.setText("저장하거나 취소한 뒤 연결을 편집하세요.");
+            return;
+          }
+          this.close();
+          onEditConnections();
+        }));
+    }
     new Setting(this.contentEl).addButton((button) => button.setButtonText(this.onClosed ? "취소하고 학습으로 돌아가기" : "취소").onClick(() => this.close()));
     const status = this.contentEl.createEl("p", { cls: "mia-muted", attr: { role: "status", "aria-live": "polite" } });
     new Setting(this.contentEl).addButton((button) => button.setButtonText("저장").setCta().onClick(async () => {
@@ -263,6 +286,7 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
         }
         const field = edit;
         new Setting(parent).setName(keyword.label).addTextArea(text => {
+          field.input = text.inputEl;
           text.inputEl.rows = 4;
           text.inputEl.setAttribute("aria-label", `${keyword.label} 의미`);
           text.setValue(field.value ?? field.original).onChange(value => { field.value = value; });

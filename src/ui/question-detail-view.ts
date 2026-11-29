@@ -14,6 +14,10 @@ import { dialogKey, ModalOpenGuard } from "./modal-open-guard";
 
 export type RegisteredQuestion = QuestionRecord & { id: string };
 
+function isRegisteredQuestion(question: QuestionRecord): question is RegisteredQuestion {
+  return typeof question.id === "string";
+}
+
 const RATING_LABELS: Record<number, string> = {
   [Rating.Again]: "못 암기",
   [Rating.Hard]: "애매",
@@ -46,6 +50,7 @@ export interface QuestionDetailHooks {
   afterAction(): void;
   /** A direct rating or a review reset was saved. */
   afterMutation(): void;
+  openRelated?: (question: RegisteredQuestion) => void;
 }
 
 /**
@@ -123,9 +128,18 @@ export class QuestionDetailView {
 
     body.createEl("h3", { text: "관련 질문" });
     const related = body.createDiv({ cls: "mia-related" });
+    const { openRelated } = this.hooks;
     for (const recommendation of recommendations) {
-      const row = related.createDiv({ cls: "mia-detail-related-row" });
       const target = recommendation.question;
+      let row: HTMLElement;
+      if (openRelated && isRegisteredQuestion(target)) {
+        const button = related.createEl("button", { cls: "mia-detail-related-row", attr: { type: "button" } });
+        this.mutationButtons.push(button);
+        button.addEventListener("click", () => { if (!this.saving) openRelated(target); });
+        row = button;
+      } else {
+        row = related.createDiv({ cls: "mia-detail-related-row" });
+      }
       void renderQuestionTitle(this.app, target.heading, row.createSpan(), target.filePath, component);
       row.createSpan({ text: ` — ${recommendation.reasons.join(" · ")} (${recommendation.score}점)` });
     }
