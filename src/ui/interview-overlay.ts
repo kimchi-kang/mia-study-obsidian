@@ -618,10 +618,14 @@ export class InterviewSession {
     const practicing = this.phase === "practicing";
     const reviewing = this.phase === "reviewing";
     const count = this.recordingCount;
+    // 녹음 없이 리뷰하다 「다시 연습」만 체크한 경우에는 녹음 삭제 대신 체크한 문제를 안내한다.
+    const retryOnly = reviewing && !count && retryCount > 0;
     card.append(this.element("h2", "", reviewing ? "리뷰를 끝낼까요?" : "면접을 종료할까요?"),
       this.element("p", "", count
         ? `${reviewing ? "리뷰를 끝내면 이번 세션의" : "종료하면"} 녹음 ${count}개가 모두 삭제됩니다.`
-        : "아직 저장된 녹음이 없습니다. 지금 질문의 답변은 저장되지 않습니다."));
+        : retryOnly
+          ? `체크한 ${retryCount}문제를 다시 연습하지 않고 리뷰를 끝낼까요?`
+          : "아직 저장된 녹음이 없습니다. 지금 질문의 답변은 저장되지 않습니다."));
     const actions = this.element("div", "mia-interview-actions");
     // 「지금까지로 리뷰하기」는 실전 중에만 의미가 있다 (완료·리뷰 화면에서는 이미 리뷰할 수 있음).
     if (practicing && this.items.length) {
@@ -632,7 +636,7 @@ export class InterviewSession {
       actions.append(this.button("confirm-retry", `체크한 ${retryCount}문제 다시 면접 보기`, () => this.retryChecked()));
     }
     actions.append(
-      this.button("confirm-discard", "녹음 버리고 종료", () => this.close()),
+      this.button("confirm-discard", retryOnly ? "그냥 종료" : "녹음 버리고 종료", () => this.close()),
       this.button("confirm-continue", "계속 진행", () => this.dismissConfirm()),
     );
     card.append(actions);
@@ -939,7 +943,8 @@ export class InterviewSession {
       if (revision !== this.keywordRevision) return;
       body.textContent = "";
       if (content.markdown?.trim()) this.renderMarkdownInto(body, content.markdown, content.filePath);
-      else body.textContent = "아직 의미가 적혀 있지 않습니다.";
+      // 노트가 없을 때는 경고 한 줄만 보여 준다.
+      else if (!content.warning) body.textContent = "아직 의미가 적혀 있지 않습니다.";
       if (content.warning) body.after(this.element("p", "mia-warning", content.warning));
     } catch {
       if (revision === this.keywordRevision) body.textContent = "의미를 불러오지 못했습니다.";
@@ -1093,7 +1098,12 @@ export class InterviewSession {
     this.cancelAutoPlay();
     try {
       if (pending || !audio.paused) audio.pause();
-      else if (!this.probingDuration) this.playAudio(audio);
+      else if (this.probingDuration) {
+        // 길이 보정 중에 누르면 보정이 끝나는 대로 재생하도록 예약한다.
+        this.autoPlayPending = true;
+        const toggle = this.screen?.querySelector('button[data-action="toggle-play"]');
+        if (toggle) toggle.textContent = "일시정지";
+      } else this.playAudio(audio);
     } catch {
       // 브라우저가 재생을 거절해도 리뷰는 계속할 수 있다.
     }
@@ -1195,7 +1205,7 @@ export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry,
     }
 
     /** 음성 선택·읽기 속도·미리 듣기. 음성 목록이 늦게 오면(voiceschanged) 목록을 다시 채운다. */
-    private renderVoiceSettings(): void {
+    private renderVoiceSettings(): HTMLElement[] {
       const latest = this.latest;
       let select: HTMLSelectElement | null = null;
       const fill = () => {
@@ -1213,7 +1223,7 @@ export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry,
         // 저장된 음성이 이 기기에 없으면 자동으로 둔다.
         select.value = [...select.options].some(option => option.value === latest.voiceURI) ? latest.voiceURI : "";
       };
-      new Setting(this.controls).setName("음성")
+      const voiceSetting = new Setting(this.controls).setName("음성")
         .setDesc("자연스러운 목소리는 시스템 설정의 손쉬운 사용 → 읽기 및 말하기에서 한국어 Yuna(프리미엄) 음성을 받으면 쓸 수 있습니다.")
         .addDropdown(dropdown => {
           select = dropdown.selectEl;
@@ -1230,7 +1240,8 @@ export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry,
         synthesis.addEventListener("voiceschanged", fill);
         this.detachVoices = () => synthesis.removeEventListener("voiceschanged", fill);
       }
-      this.choice("읽기 속도", speechRateOptions, latest.speechRate, value => { latest.speechRate = value; });
+      const rateSetting = this.choice("읽기 속도", speechRateOptions, latest.speechRate, value => { latest.speechRate = value; });
+      return [voiceSetting.settingEl, rateSetting.settingEl];
     }
 
     private previewSpeaker: InterviewSpeaker | null = null;
@@ -1263,16 +1274,21 @@ export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry,
         }));
       const speech = new Setting(this.controls).setName("면접관 음성으로 질문 읽기");
       if (!this.speechSupported) speech.setDesc("이 환경에서는 음성으로 질문을 읽을 수 없습니다.");
-      let hidePromptToggle: import("obsidian").ToggleComponent | undefined;
+      // 음성 읽기를 끄면 그에 딸린 설정(질문 숨기기·음성·속도)은 숨겨 모달을 짧게 유지한다.
+      const speechDependents: HTMLElement[] = [];
+      const syncSpeechDependents = () => {
+        for (const el of speechDependents) el.hidden = !(this.speechSupported && latest.speakQuestion);
+      };
       speech.addToggle(toggle => toggle.setValue(latest.speakQuestion).setDisabled(!this.speechSupported).onChange(value => {
         latest.speakQuestion = value;
-        hidePromptToggle?.setDisabled(!value);
+        syncSpeechDependents();
       }));
-      new Setting(this.controls).setName("읽는 동안 질문 숨기기").addToggle(toggle => {
-        hidePromptToggle = toggle.setValue(latest.hidePromptWhileSpeaking).setDisabled(!latest.speakQuestion)
-          .onChange(value => { latest.hidePromptWhileSpeaking = value; });
+      const hidePrompt = new Setting(this.controls).setName("읽는 동안 질문 숨기기").addToggle(toggle => {
+        toggle.setValue(latest.hidePromptWhileSpeaking).onChange(value => { latest.hidePromptWhileSpeaking = value; });
       });
-      if (this.speechSupported) this.renderVoiceSettings();
+      speechDependents.push(hidePrompt.settingEl);
+      if (this.speechSupported) speechDependents.push(...this.renderVoiceSettings());
+      syncSpeechDependents();
       this.preview = this.contentEl.createEl("p", { cls: "mia-muted", attr: { role: "status" } });
       this.micStatus = this.contentEl.createEl("p", { cls: "mia-warning", attr: { role: "status" } });
       this.micStatus.hidden = true;
@@ -1325,7 +1341,7 @@ export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry,
 
     private updatePreview(): void {
       const size = this.pool().length;
-      const shortage = this.latest.count !== "all" && size < this.latest.count;
+      const shortage = this.latest.count !== "all" && size > 0 && size < this.latest.count;
       this.preview.textContent = shortage ? `대상 문제가 ${size}개뿐이라 ${size}문제만 출제합니다.` : `대상 문제 ${size}개`;
       this.startButton.disabled = this.skipButton.disabled = this.starting || !size;
     }

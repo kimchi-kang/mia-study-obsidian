@@ -302,4 +302,66 @@ describe("면접 세션", () => {
     expect(session.phase).toBe("practicing");
     expect(session.currentIndex).toBe(1);
   });
+
+  it("녹음 없이 리뷰하다 다시 연습만 체크하면 종료 확인창이 체크한 문제를 안내한다", async () => {
+    const { session, doc, key } = fixture(null, { onRetry: vi.fn() });
+    key("Enter");
+    await session.whenIdle();
+    key("Enter");
+    await session.whenIdle();
+    key("Enter");
+    key("KeyM");
+    key("Escape");
+    expect(doc.querySelector(".mia-interview-confirm p").textContent)
+      .toBe("체크한 1문제를 다시 연습하지 않고 리뷰를 끝낼까요?");
+    expect(doc.querySelector('[data-action="confirm-discard"]').textContent).toBe("그냥 종료");
+  });
+
+  it("WebM 보정 중 재생을 누르면 보정이 끝나는 대로 재생한다", async () => {
+    const recorder = {
+      start: vi.fn(),
+      stop: vi.fn(async () => ({ url: "blob:예약", blob: new Blob(["녹음"]), mimeType: "audio/webm", durationMs: 8000 })),
+      discard: vi.fn(), releaseStream: vi.fn(), dispose: vi.fn(),
+    };
+    const { session, doc, key, window } = fixture(recorder);
+    key("Enter");
+    await session.whenIdle();
+    key("Enter");
+    await session.whenIdle();
+    key("Enter");
+    const audio = doc.querySelector("audio");
+    audio.play = vi.fn(async () => {});
+    Object.defineProperty(audio, "duration", { value: Infinity });
+    audio.dispatchEvent(new window.Event("loadedmetadata"));
+    key("Space");
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(doc.querySelector('[data-action="toggle-play"]').textContent).toBe("일시정지");
+    audio.dispatchEvent(new window.Event("durationchange"));
+    expect(audio.play).toHaveBeenCalledOnce();
+  });
+
+  it("키워드 노트가 없으면 시트에 경고 한 줄만 보여 준다", async () => {
+    const question = id => ({
+      id, heading: `${id} 질문`, questionMarkdown: `${id} 본문`, answerMarkdown: `${id} 정답`,
+      filePath: "지리학/문제은행.md", subject: "지리학", questionType: "정의형",
+      coreKeywords: [{ target: "편서풍", label: "" }], subKeywords: [],
+    });
+    const loadKeywordMeaning = vi.fn(async () => ({
+      title: "편서풍", filePath: "지리학/문제은행.md", markdown: null, warning: "키워드 노트가 없습니다.",
+    }));
+    const { session, doc, key } = fixture(null, {
+      questions: new Map(["a", "b"].map(id => [id, question(id)])), loadKeywordMeaning,
+    });
+    key("Enter");
+    await session.whenIdle();
+    key("Enter");
+    await session.whenIdle();
+    key("Enter");
+    doc.querySelector('[data-action="keyword"]').click();
+    await vi.waitFor(() => expect(loadKeywordMeaning).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(doc.querySelector(".mia-interview-keyword-body").textContent).toBe("");
+    expect([...doc.querySelectorAll(".mia-interview-confirm-card .mia-warning")].map(el => el.textContent))
+      .toEqual(["키워드 노트가 없습니다."]);
+  });
 });

@@ -170,7 +170,7 @@ it("WebM 길이 보정 이벤트가 오지 않아도 1.5초 뒤 재생·탐색�
     expect(play).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1500);
     expect(audio.currentTime).toBe(0);
-    key("Space");
+    // 보정 중에 누른 재생은 예약되어, 보정이 풀리는 순간 한 번 재생된다.
     expect(play).toHaveBeenCalledTimes(1);
   } finally {
     vi.useRealTimers();
