@@ -1077,6 +1077,28 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 }
 .mia-interview-overlay button[data-action="enter-review"],
 .mia-interview-overlay button[aria-current="step"] { color: var(--mia-accent-text); font-weight: 700; }
+.mia-interview-overlay button:is([data-action="toggle-retry"], [data-action="toggle-autoplay"])[aria-pressed="true"] {
+  color: var(--mia-accent-text);
+  box-shadow: var(--mia-shadow-inset);
+}
+.mia-interview-nav button[data-retry="true"]::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-start: 6px;
+  vertical-align: middle;
+  border-radius: var(--mia-radius-pill);
+  background: var(--mia-accent-text);
+}
+.mia-interview-overlay :is(.mia-interview-rec, .mia-interview-time, .mia-interview-nav button)[data-overtime="true"] {
+  color: var(--mia-warning-text);
+  font-weight: 700;
+}
+@media (max-width: 700px) {
+  .mia-interview-bar:has(.mia-interview-nav) { flex-wrap: wrap; }
+  .mia-interview-nav { flex-basis: 100%; }
+}
 
 .mia-interview-practice,
 .mia-interview-review {
@@ -1086,7 +1108,7 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
   overscroll-behavior: contain;
   padding: 5px;
 }
-.mia-interview-practice { display: flex; }
+.mia-interview-practice { display: flex; flex-direction: column; }
 .mia-interview-practice > .mia-interview-question {
   width: min(100%, 900px);
   margin: auto;
@@ -1131,6 +1153,7 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-interview-meta,
 .mia-interview-progress,
 .mia-interview-hint,
+.mia-interview-stats,
 .mia-interview-time { color: var(--mia-muted); font-size: .875rem; }
 .mia-interview-progress,
 .mia-interview-time,
@@ -1142,6 +1165,10 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
   background: var(--mia-control);
   color: var(--mia-accent-text);
   font-size: .875rem;
+}
+.mia-interview-overlay button.mia-interview-chip {
+  border-radius: var(--mia-radius-pill);
+  color: var(--mia-accent-text);
 }
 .mia-interview-keywords { margin-top: 12px; }
 .mia-interview-seek {
@@ -1194,7 +1221,27 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
   box-shadow: none;
 }
 
-.mia-interview-confirm {
+.mia-interview-silence {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: var(--mia-radius);
+  background: var(--mia-panel);
+  color: var(--mia-warning-text);
+  box-shadow: var(--mia-shadow);
+}
+.mia-interview-speaking {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--mia-muted);
+}
+.mia-interview-overlay [hidden],
+.mia-setting-controls .mia-interview-setup-controls .setting-item[hidden] { display: none; }
+
+.mia-interview-confirm,
+.mia-interview-keyword-sheet {
   position: absolute;
   inset: 0;
   display: grid;
@@ -1202,10 +1249,20 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
   justify-items: center;
   padding: 16px;
   overflow: auto;
-  background: rgba(0, 0, 0, .78);
+  background: color-mix(in srgb, var(--mia-bg) 78%, transparent);
   outline: none;
 }
 .mia-interview-confirm-card { max-width: min(100%, 560px); }
+.mia-interview-keyword-sheet .mia-interview-confirm-card {
+  box-sizing: border-box;
+  width: min(100%, 560px);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.mia-interview-keyword-body { margin-block: 12px; overflow-wrap: anywhere; }
+.mia-interview-keyword-body :is(pre, table) { max-width: 100%; overflow: auto; }
+.mia-interview-keyword-body img { max-width: 100%; height: auto; }
 .mia-interview-setup-controls { min-width: 0; margin: 0; padding: 0; border: 0; }
 
 /* 7. Settings and dialogs */

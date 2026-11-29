@@ -149,3 +149,45 @@ it("전체화면을 지원하지 않는 기기에서는 전체화면 버튼·힌
   expect(notify).not.toHaveBeenCalled();
   expect(session.isOpen).toBe(true);
 });
+
+it("WebM 길이 보정 이벤트가 오지 않아도 1.5초 뒤 재생·탐색이 풀린다", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const recorder = { start() {}, async discard() {}, releaseStream() {}, dispose() {},
+      async stop() { return { blob: new Blob(["x"]), url: "blob:a", mimeType: "audio/webm", durationMs: 10_000 }; } };
+    const { session, doc, key } = fixture({ recorder, questions: [question("a")] });
+    key("Enter");
+    await vi.runAllTimersAsync();
+    await session.whenIdle();
+    key("Enter");
+    expect(session.phase).toBe("reviewing");
+    const audio = doc.querySelector(".mia-interview-player audio");
+    const play = vi.fn(() => Promise.resolve());
+    audio.play = play;
+    Object.defineProperty(audio, "duration", { configurable: true, value: Number.POSITIVE_INFINITY });
+    audio.dispatchEvent(new doc.defaultView.Event("loadedmetadata"));
+    key("Space");
+    expect(play).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(audio.currentTime).toBe(0);
+    key("Space");
+    expect(play).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("실전에서는 제목(큰 주제) 없이 질문 본문만 보여 주고, 리뷰에서는 제목도 보여 준다", async () => {
+  const { session, doc, key } = fixture({ questions: [question("a", { heading: "편서풍", questionMarkdown: "편서풍이 기후에 주는 영향을 설명하시오." }), question("b", { heading: "자유도의 뜻은?", questionMarkdown: "자유도의 뜻은?" })] });
+  let card = doc.querySelector(".mia-interview-question").textContent;
+  expect(card).toBe("편서풍이 기후에 주는 영향을 설명하시오.");
+  key("Enter");
+  await session.whenIdle();
+  card = doc.querySelector(".mia-interview-question").textContent;
+  expect(card).toBe("자유도의 뜻은?");
+  key("Enter");
+  await session.whenIdle();
+  key("Enter");
+  expect(doc.querySelector(".mia-interview-question").textContent).toContain("편서풍이 기후에 주는 영향을 설명하시오.");
+  expect(doc.querySelector(".mia-interview-question h2").textContent).toBe("편서풍");
+});

@@ -10,7 +10,7 @@ afterEach(() => {
   for (const window of windows.splice(0)) window.close();
 });
 
-function fixture(recorder = null, { linkMode = "random", followUps = [], playbackRate, onPlaybackRateChange } = {}) {
+function fixture(recorder = null, { linkMode = "random", followUps = [], ...options } = {}) {
   const { window } = new JSDOM("<button>시작</button>");
   windows.push(window);
   const doc = window.document;
@@ -27,7 +27,7 @@ function fixture(recorder = null, { linkMode = "random", followUps = [], playbac
   const questions = new Map(["a", "b", "c"].map(id => [id, question(id)]));
   const revokeObjectURL = vi.fn();
   const session = new InterviewSession({
-    doc, recorder, questions, linkMode, revokeObjectURL, playbackRate, onPlaybackRateChange,
+    doc, recorder, questions, linkMode, revokeObjectURL, ...options,
     queue: ["a", "b"].map(questionId => ({ questionId, linkMeta: null, extra: false })),
     findFollowUps: (_, excluded) => followUps
       .filter(id => !excluded.includes(id))
@@ -44,6 +44,65 @@ function fixture(recorder = null, { linkMode = "random", followUps = [], playbac
 }
 
 describe("면접 세션", () => {
+  it("녹음 없이 체크한 질문도 리뷰 종료 확인창에서 다시 출제한다", async () => {
+    const onRetry = vi.fn();
+    const { session, doc, key } = fixture(null, { onRetry });
+    key("Enter");
+    await session.whenIdle();
+    key("Enter");
+    await session.whenIdle();
+    key("Enter");
+    key("ArrowRight");
+    key("KeyM");
+    key("Escape");
+    doc.querySelector('[data-action="confirm-retry"]').click();
+    expect(onRetry).toHaveBeenCalledExactlyOnceWith(["b"]);
+    expect(session.isOpen).toBe(false);
+  });
+
+  it("WebM 보정 중 일시정지하면 대기 중인 자동 재생을 취소한다", async () => {
+    const recorder = {
+      start: vi.fn(),
+      stop: vi.fn(async () => ({ url: "blob:면접", blob: new Blob(["녹음"]), mimeType: "audio/webm", durationMs: 12000 })),
+      discard: vi.fn(), releaseStream: vi.fn(), dispose: vi.fn(),
+    };
+    const { session, doc, key, window } = fixture(recorder, { reviewAutoPlay: true });
+    key("Enter");
+    await session.whenIdle();
+    key("Enter");
+    await session.whenIdle();
+    key("Enter");
+    const audio = doc.querySelector("audio");
+    audio.play = vi.fn(async () => {});
+    Object.defineProperty(audio, "duration", { value: Infinity });
+    audio.dispatchEvent(new window.Event("loadedmetadata"));
+    key("Space");
+    audio.dispatchEvent(new window.Event("timeupdate"));
+    expect(audio.currentTime).toBe(0);
+    expect(audio.pause).toHaveBeenCalledOnce();
+    expect(audio.play).not.toHaveBeenCalled();
+  });
+
+  it("낭독 뒤 대기 중 Tab으로 연계 질문을 열면 이전 질문의 녹음 예약을 취소한다", async () => {
+    vi.useFakeTimers();
+    try {
+      const recorder = { start: vi.fn(), stop: vi.fn(async () => null), discard: vi.fn(), releaseStream: vi.fn(), dispose: vi.fn() };
+      const speaker = { speak: vi.fn(() => new Promise(() => {})), cancel: vi.fn() };
+      speaker.speak.mockResolvedValueOnce();
+      const { session, key } = fixture(recorder, { speaker, linkMode: "manual-followup", followUps: ["c"] });
+      await Promise.resolve();
+      key("Tab");
+      await session.whenIdle();
+      vi.advanceTimersByTime(200);
+      expect(speaker.speak.mock.calls[1][0]).toBe("c 본문");
+      expect(recorder.start).not.toHaveBeenCalled();
+      expect(recorder.stop).not.toHaveBeenCalled();
+      expect(session.items[0].recordingStatus).toBe("skipped");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("전체화면 해제 직후의 Esc를 무시하고 이후에는 종료 확인을 표시한다", () => {
     const { doc, window, key } = fixture();
     const root = doc.querySelector(".mia-interview-overlay");

@@ -2,6 +2,7 @@ import type { FsrsService } from "./fsrs-service";
 import type { QuestionRecord, QuestionReviewState } from "./models";
 import { hasWeakRating } from "./question-query";
 import { COMMON_KEYWORDS, recommendQuestions, RecommendationInternals, type QuestionRecommendation } from "./recommendation-engine";
+import { withoutSourceAttribution } from "./source-attribution";
 import { isLeech } from "./study-automation";
 
 export type InterviewQuestion = QuestionRecord & { id: string };
@@ -54,30 +55,55 @@ export function formatPlaybackRate(rate: number): string {
 }
 
 export type InterviewCountChoice = 10 | 20 | 30 | "all";
+export type InterviewTargetSeconds = 0 | 30 | 60 | 90;
+export const INTERVIEW_TARGET_SECONDS: readonly InterviewTargetSeconds[] = [0, 30, 60, 90];
 
 export interface InterviewPreferences {
   count: InterviewCountChoice;
   linkMode: InterviewLinkMode;
   autoRecord: boolean;
   playbackRate: number;
+  targetSeconds: InterviewTargetSeconds;
+  reviewAutoPlay: boolean;
+  speakQuestion: boolean;
+  hidePromptWhileSpeaking: boolean;
+  /** 질문을 읽을 음성의 voiceURI(또는 이름). 빈 문자열이면 가장 좋은 한국어 음성을 자동으로 고른다. */
+  voiceURI: string;
+  /** 질문 읽기 속도 (INTERVIEW_SPEECH_RATES 중 하나). */
+  speechRate: number;
 }
+
+/** 질문 읽기 속도 선택지. */
+export const INTERVIEW_SPEECH_RATES: readonly number[] = [0.9, 1, 1.1, 1.2];
 
 export const DEFAULT_INTERVIEW_PREFERENCES: Readonly<InterviewPreferences> = {
   count: DEFAULT_INTERVIEW_COUNT,
   linkMode: "auto-chain",
   autoRecord: true,
   playbackRate: 1,
+  targetSeconds: 0,
+  reviewAutoPlay: false,
+  speakQuestion: false,
+  hidePromptWhileSpeaking: false,
+  voiceURI: "",
+  speechRate: 1,
 };
 
 export function parseInterviewPreferences(value: unknown): InterviewPreferences {
   const defaults = DEFAULT_INTERVIEW_PREFERENCES;
   if (!value || typeof value !== "object") return { ...defaults };
-  const { count, linkMode, autoRecord, playbackRate } = value as Record<string, unknown>;
+  const { count, linkMode, autoRecord, playbackRate, targetSeconds, reviewAutoPlay, speakQuestion, hidePromptWhileSpeaking, voiceURI, speechRate } = value as Record<string, unknown>;
   return {
     count: count === 10 || count === 20 || count === 30 || count === "all" ? count : defaults.count,
     linkMode: linkMode === "auto-chain" || linkMode === "manual-followup" || linkMode === "random" ? linkMode : defaults.linkMode,
     autoRecord: typeof autoRecord === "boolean" ? autoRecord : defaults.autoRecord,
     playbackRate: typeof playbackRate === "number" && INTERVIEW_PLAYBACK_RATES.includes(playbackRate) ? playbackRate : defaults.playbackRate,
+    targetSeconds: INTERVIEW_TARGET_SECONDS.find(seconds => seconds === targetSeconds) ?? defaults.targetSeconds,
+    reviewAutoPlay: typeof reviewAutoPlay === "boolean" ? reviewAutoPlay : defaults.reviewAutoPlay,
+    speakQuestion: typeof speakQuestion === "boolean" ? speakQuestion : defaults.speakQuestion,
+    hidePromptWhileSpeaking: typeof hidePromptWhileSpeaking === "boolean" ? hidePromptWhileSpeaking : defaults.hidePromptWhileSpeaking,
+    voiceURI: typeof voiceURI === "string" && voiceURI.length <= 300 ? voiceURI : defaults.voiceURI,
+    speechRate: typeof speechRate === "number" && INTERVIEW_SPEECH_RATES.includes(speechRate) ? speechRate : defaults.speechRate,
   };
 }
 
@@ -193,7 +219,8 @@ export function insertFollowUp(
 export type InterviewPhase = "practicing" | "completed" | "reviewing";
 export type InterviewKeyAction =
   | "next" | "rerecord" | "followup" | "escape" | "enter-review"
-  | "toggle-play" | "prev" | "back5" | "forward5" | "fullscreen" | "rate";
+  | "toggle-play" | "prev" | "back5" | "forward5" | "fullscreen" | "rate"
+  | "toggle-retry" | "toggle-autoplay" | "skip-speech" | "replay-question";
 
 export interface InterviewKeyInput {
   code: string;
@@ -207,6 +234,7 @@ export interface InterviewKeyInput {
 const shortcuts: Record<InterviewPhase, ReadonlyMap<string, InterviewKeyAction>> = {
   practicing: new Map([
     ["Enter", "next"], ["NumpadEnter", "next"], ["KeyR", "rerecord"], ["Tab", "followup"],
+    ["Space", "skip-speech"], ["KeyL", "replay-question"],
   ]),
   completed: new Map([["Enter", "enter-review"], ["NumpadEnter", "enter-review"]]),
   reviewing: new Map([
@@ -214,7 +242,7 @@ const shortcuts: Record<InterviewPhase, ReadonlyMap<string, InterviewKeyAction>>
     ["ArrowRight", "next"], ["Enter", "next"], ["NumpadEnter", "next"],
     ["BracketLeft", "back5"], ["BracketRight", "forward5"],
     // 리뷰 배속 버튼을 키보드로도 바꿀 수 있게 한다 (Tab 포커스 이동은 막혀 있으므로).
-    ["KeyS", "rate"],
+    ["KeyS", "rate"], ["KeyM", "toggle-retry"], ["KeyA", "toggle-autoplay"],
   ]),
 };
 
@@ -238,4 +266,90 @@ export function formatClock(ms: number): string {
 export function formatTotalDuration(ms: number): string {
   const seconds = durationSeconds(ms);
   return seconds < 60 ? `${seconds}초` : `${Math.floor(seconds / 60)}분 ${seconds % 60}초`;
+}
+
+export const SILENCE_LEVEL_THRESHOLD = 0.03;
+export const SILENCE_WARN_MS = 6000;
+
+export interface SilenceMonitorState {
+  heardVoice: boolean;
+  silentSinceMs: number | null;
+  warningVisible: boolean;
+}
+
+export function createSilenceMonitor(): SilenceMonitorState {
+  return { heardVoice: false, silentSinceMs: null, warningVisible: false };
+}
+
+export function updateSilenceMonitor(state: SilenceMonitorState, level: number, recordedMs: number): SilenceMonitorState {
+  if (state.heardVoice || level >= SILENCE_LEVEL_THRESHOLD) {
+    return { heardVoice: true, silentSinceMs: null, warningVisible: false };
+  }
+  const silentSinceMs = state.silentSinceMs ?? recordedMs;
+  return { heardVoice: false, silentSinceMs, warningVisible: recordedMs - silentSinceMs >= SILENCE_WARN_MS };
+}
+
+export interface InterviewStatsInput {
+  order: number;
+  durationMs: number | null;
+}
+
+export interface InterviewSessionStats {
+  totalQuestions: number;
+  recordedCount: number;
+  totalDurationMs: number;
+  averageDurationMs: number | null;
+  longest: { order: number; durationMs: number } | null;
+  overtimeCount: number;
+}
+
+export function summarizeInterviewSession(items: readonly InterviewStatsInput[], targetSeconds: number): InterviewSessionStats {
+  let recordedCount = 0;
+  let totalDurationMs = 0;
+  let longest: InterviewSessionStats["longest"] = null;
+  let overtimeCount = 0;
+  for (const { order, durationMs } of items) {
+    if (durationMs === null) continue;
+    recordedCount++;
+    totalDurationMs += durationMs;
+    if (!longest || durationMs > longest.durationMs) longest = { order, durationMs };
+    if (targetSeconds > 0 && durationMs > targetSeconds * 1000) overtimeCount++;
+  }
+  return {
+    totalQuestions: items.length,
+    recordedCount,
+    totalDurationMs,
+    averageDurationMs: recordedCount ? Math.round(totalDurationMs / recordedCount) : null,
+    longest,
+    overtimeCount,
+  };
+}
+
+function speakableMarkdown(markdown: string): string {
+  return markdown
+    // 닫는 펜스는 여는 펜스와 같은 문자로 같거나 더 길게 쓸 수 있다.
+    .replace(/^[ \t]*(`{3,}|~{3,})[^\r\n]*\r?\n[\s\S]*?^[ \t]*\1[`~]*[\t ]*\r?$/gm, " 코드 ")
+    .replace(/\$\$[\s\S]*?\$\$|\$[^$\r\n]+\$/g, " 수식 ")
+    .replace(/!\[\[[^\]\r\n]+\]\]|!\[[^\]\r\n]*\]\((?:[^()\r\n]|\([^()\r\n]*\))*\)/g, "")
+    .replace(/\[\[([^\]|\r\n]+)(?:\|([^\]\r\n]*))?\]\]/g, (_link, target: string, label?: string) =>
+      label ?? target.split("#", 1)[0]!.replace(/\.md$/i, "").split("/").pop()!)
+    .replace(/\[([^\]\r\n]+)\]\((?:[^()\r\n]|\([^()\r\n]*\))*\)/g, "$1")
+    .replace(/^[ \t]*(?:(?:>[ \t]*|(?:#+|[-*+]|\d+\.)[ \t]+))+/gm, "")
+    .replace(/\*+|__|`/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** 실전 낭독용: 제목(큰 주제)은 빼고 질문 본문만 읽는다. 본문이 비면(출처 줄뿐인 경우 포함) 제목을 읽는다. */
+export function speakablePrompt(heading: string, questionMarkdown: string): string {
+  const body = speakableMarkdown(withoutSourceAttribution(questionMarkdown));
+  return body || speakableMarkdown(heading);
+}
+
+export function extractSpeakableText(heading: string, questionMarkdown: string): string {
+  const title = speakableMarkdown(heading);
+  const body = speakableMarkdown(withoutSourceAttribution(questionMarkdown));
+  if (!body || body === title) return title;
+  if (!title) return body;
+  return `${title}${/[.?!。？！]$/.test(title) ? "" : "."} ${body}`;
 }

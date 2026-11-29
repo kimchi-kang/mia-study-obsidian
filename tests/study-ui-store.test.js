@@ -12,13 +12,19 @@ function device(files = new Map()) {
 it("면접 설정을 기기 로컬 경로에 검증해 저장하고 읽기 실패 시 기본값을 반환한다", () => {
   const { app, adapter, local } = device();
   const store = new StudyUiStore(app, "plugin/ui-state.json", { localStatePath: "device" });
-  const preferences = { count: 30, linkMode: "random", autoRecord: false, playbackRate: 1 };
+  const preferences = {
+    count: 30, linkMode: "random", autoRecord: false, playbackRate: 1,
+    targetSeconds: 0, reviewAutoPlay: false, speakQuestion: false, hidePromptWhileSpeaking: false, voiceURI: "", speechRate: 1,
+  };
   store.saveInterviewPreferences({ ...preferences, playbackRate: 2, scope: "weak" });
   expect(local.get("mia-study:interview:device")).toEqual(preferences);
   expect(store.interviewPreferences).toEqual(preferences);
   expect(adapter.write).not.toHaveBeenCalled();
   app.loadLocalStorage = () => { throw new Error("읽기 실패"); };
-  expect(store.interviewPreferences).toEqual({ count: 20, linkMode: "auto-chain", autoRecord: true, playbackRate: 1 });
+  expect(store.interviewPreferences).toEqual({
+    count: 20, linkMode: "auto-chain", autoRecord: true, playbackRate: 1,
+    targetSeconds: 0, reviewAutoPlay: false, speakQuestion: false, hidePromptWhileSpeaking: false, voiceURI: "", speechRate: 1,
+  });
 });
 
 describe("resume persistence and device reading preferences", () => {

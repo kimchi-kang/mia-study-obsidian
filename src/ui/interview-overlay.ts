@@ -1,14 +1,18 @@
 import {
   buildInterviewQueue, DEFAULT_INTERVIEW_COUNT, DEFAULT_MAX_CHAIN_LENGTH, findManualFollowUps,
-  formatClock, formatPlaybackRate, formatTotalDuration, insertFollowUp, INTERVIEW_LEVEL_BARS,
+  formatClock, formatPlaybackRate, formatTotalDuration, insertFollowUp, INTERVIEW_LEVEL_BARS, INTERVIEW_SPEECH_RATES, INTERVIEW_TARGET_SECONDS,
   interviewKeyAction, levelBars, linkMetaFor, nextPlaybackRate, parseInterviewPreferences, selectInterviewPool,
-  type InterviewCountChoice, type InterviewPreferences,
+  createSilenceMonitor, speakablePrompt, summarizeInterviewSession, updateSilenceMonitor,
+  type InterviewPreferences,
   type InterviewKeyAction, type InterviewLinkMeta, type InterviewLinkMode, type InterviewPhase,
   type InterviewQuestion, type InterviewQueueItem, type InterviewScope,
 } from "../core/interview-queue";
+import { readKeywordMeaning } from "../core/keyword-note";
+import { keywordLinkPath } from "../core/keyword-path";
 import type { QuestionRecommendation } from "../core/recommendation-engine";
 import { withoutSourceAttribution } from "../core/source-attribution";
 import { InterviewMicError, InterviewRecorder, isInterviewRecordingSupported, type InterviewRecording } from "./interview-recorder";
+import { InterviewSpeaker, isInterviewSpeechSupported, listKoreanVoices } from "./interview-speaker";
 import type { StudyPageContext } from "./study-page-context";
 
 // 표준 DOM 세션을 Obsidian 런타임 없이 불러올 수 있게 실제 API는 사용 시점에 가져온다.
@@ -27,6 +31,7 @@ export interface InterviewSessionItem {
   recording: InterviewRecording | null;
   recordingStatus: InterviewRecordingStatus;
   reviewed: boolean;
+  retry: boolean;
 }
 
 export interface InterviewRecorderLike {
@@ -36,6 +41,18 @@ export interface InterviewRecorderLike {
   releaseStream(): void;
   dispose(): void;
   getLevel?(): number;
+}
+
+export interface InterviewKeywordContent {
+  title: string;
+  filePath: string;
+  markdown: string | null;
+  warning?: string;
+}
+
+export interface InterviewSpeakerLike {
+  speak(text: string): Promise<void>;
+  cancel(): void;
 }
 
 export interface InterviewSessionOptions {
@@ -51,18 +68,36 @@ export interface InterviewSessionOptions {
   onClosed?: () => void;
   playbackRate?: number;
   onPlaybackRateChange?: (rate: number) => void;
+  targetSeconds?: number;
+  reviewAutoPlay?: boolean;
+  onReviewAutoPlayChange?: (on: boolean) => void;
+  onRetry?: (questionIds: string[]) => void;
+  loadKeywordMeaning?: (target: string, label: string, sourcePath: string) => Promise<InterviewKeywordContent>;
+  speaker?: InterviewSpeakerLike | null;
+  hidePromptWhileSpeaking?: boolean;
 }
 
 export class InterviewSession {
   private root: HTMLDivElement | null = null;
   private screen: HTMLDivElement | null = null;
   private confirm: HTMLDivElement | null = null;
+  private keywordSheet: HTMLDivElement | null = null;
+  private keywordTrigger: HTMLButtonElement | null = null;
+  private keywordRevision = 0;
   private previousFocus: Element | null = null;
   private wasFullscreen = false;
   private fullscreenExitedAt = -Infinity;
   private audio: HTMLAudioElement | null = null;
+  private probingDuration = false;
+  private effectiveDurationSec = 0;
+  private autoPlayPending = false;
   private timer: ReturnType<typeof setInterval> | null = null;
   private levelTimer: ReturnType<typeof setInterval> | null = null;
+  private silenceMonitor = createSilenceMonitor();
+  private recordedMs = 0;
+  private speechRevision = 0;
+  private readingQuestion = false;
+  private speechDelay: ReturnType<typeof setTimeout> | null = null;
   /** 현재 질문에서 녹음이 실제로 시작됐는지 (마이크가 끊긴 뒤에는 false). */
   private recordingStarted = false;
   /** 녹음 실패 알림은 세션에 한 번만 띄운다. */
@@ -75,11 +110,16 @@ export class InterviewSession {
   private readonly completedItems: InterviewSessionItem[] = [];
   private queued: InterviewQueueItem[];
   private playbackRate: number;
+  private reviewAutoPlay: boolean;
+  private readonly targetMs: number;
   private followUps: QuestionRecommendation[] = [];
 
   constructor(private readonly options: InterviewSessionOptions) {
     this.queued = [...options.queue];
-    this.playbackRate = parseInterviewPreferences({ playbackRate: options.playbackRate }).playbackRate;
+    const { playbackRate, targetSeconds } = parseInterviewPreferences(options);
+    this.playbackRate = playbackRate;
+    this.targetMs = targetSeconds * 1000;
+    this.reviewAutoPlay = options.reviewAutoPlay ?? false;
   }
 
   get phase(): InterviewPhase { return this.currentPhase; }
@@ -108,13 +148,15 @@ export class InterviewSession {
     doc.addEventListener("fullscreenchange", this.onFullscreenChange);
     doc.defaultView?.addEventListener("pagehide", this.onPageHide);
     this.render();
-    this.startRecording();
+    this.presentQuestion();
   }
 
   close(): void {
     if (this.closed) return;
     this.closed = true;
     const { doc, recorder, onClosed } = this.options;
+    this.cancelQuestionSpeech();
+    this.dismissKeywordSheet(false);
     this.clearAudio();
     recorder?.dispose();
     const urls = new Set<string>();
@@ -177,6 +219,7 @@ export class InterviewSession {
     if (!hint) return;
     const hints = [this.options.recorder ? "Enter 녹음 종료 후 다음 질문 · R 다시 녹음" : "Enter 다음 질문"];
     if (this.followUps.length) hints.push("Tab 연계 질문");
+    if (this.options.speaker) hints.push("Space 바로 답하기 · L 다시 듣기");
     if (this.fullscreenSupported) hints.push("F 전체화면");
     if (fullscreen) hints.push("Esc 전체화면 해제");
     hint.textContent = hints.join(" · ");
@@ -195,12 +238,23 @@ export class InterviewSession {
   }
 
   private readonly keepFocus = (event: FocusEvent): void => {
-    const container = this.confirm ?? this.root;
+    const container = this.keywordSheet ?? this.confirm ?? this.root;
     if (container && !event.composedPath().includes(container)) container.focus();
   };
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     const action = interviewKeyAction(this.phase, event);
+    if (this.keywordSheet) {
+      event.stopPropagation();
+      // 시트 안 버튼(닫기)에 포커스가 있으면 Enter·Space는 버튼 클릭으로 넘긴다.
+      const active = this.options.doc.activeElement;
+      // 별도 창(팝아웃)·테스트 창에서도 맞게 instanceof 대신 tagName으로 판별한다.
+      if (isActivationKey(event.code) && !event.isComposing && active?.tagName === "BUTTON"
+        && this.keywordSheet.contains(active)) return;
+      event.preventDefault();
+      if (action === "escape") this.dismissKeywordSheet();
+      return;
+    }
     if (this.confirm) {
       event.stopPropagation();
       // 확인창 버튼에 포커스가 있으면 Enter·Space는 버튼의 기본 동작(클릭)으로 넘긴다.
@@ -238,6 +292,8 @@ export class InterviewSession {
     }
     else if (action === "enter-review") this.enterReview();
     else if (action === "rerecord") this.transition(() => this.rerecord());
+    else if (action === "skip-speech") this.skipSpeech();
+    else if (action === "replay-question" && this.options.speaker) this.transition(() => this.replayQuestion());
     else if (action === "followup") this.advanceFollowUp();
     else if (action === "next" && this.phase === "practicing") this.transition(() => this.advance());
     // 리뷰 마지막 문제에서 다음으로 가면 끝내기 확인을 띄워 키보드만으로 마칠 수 있게 한다.
@@ -247,6 +303,8 @@ export class InterviewSession {
     }
     else if (action === "prev") this.goToReview(this.reviewIndex - 1);
     else if (action === "toggle-play") this.togglePlayback();
+    else if (action === "toggle-retry") this.toggleRetry();
+    else if (action === "toggle-autoplay") this.toggleAutoPlay();
     else if (action === "back5") this.seekBy(-5);
     else if (action === "forward5") this.seekBy(5);
     else if (action === "rate") this.screen?.querySelector<HTMLButtonElement>('.mia-interview-player button[data-action="rate"]')?.click();
@@ -274,6 +332,63 @@ export class InterviewSession {
     else globalThis.URL.revokeObjectURL?.(url);
   }
 
+  private presentQuestion(): void {
+    const question = this.options.questions.get(this.queued[this.currentIndex]!.questionId);
+    const { speaker } = this.options;
+    if (speaker && question) void this.readQuestion(speaker, question);
+    else this.startRecording();
+  }
+
+  private async readQuestion(speaker: InterviewSpeakerLike, question: InterviewQuestion): Promise<void> {
+    const revision = ++this.speechRevision;
+    this.readingQuestion = true;
+    this.updateSpeechControls(true);
+    try {
+      await speaker.speak(speakablePrompt(question.heading, question.questionMarkdown));
+    } catch {
+      // 음성 재생에 실패해도 질문을 보여 주고 답변을 진행한다.
+    }
+    if (revision !== this.speechRevision) return;
+    this.readingQuestion = false;
+    this.updateSpeechControls(false);
+    if (!this.options.recorder) return;
+    this.speechDelay = setTimeout(() => {
+      this.speechDelay = null;
+      if (revision === this.speechRevision && this.isOpen && !this.recordingStarted) this.startRecording();
+    }, 200);
+  }
+
+  private updateSpeechControls(reading: boolean): void {
+    const speaking = this.screen?.querySelector<HTMLElement>(".mia-interview-speaking");
+    const prompt = this.screen?.querySelector<HTMLElement>(".mia-interview-question");
+    const reveal = speaking?.querySelector<HTMLButtonElement>('button[data-action="show-prompt"]');
+    if (speaking) speaking.hidden = !reading;
+    if (prompt) prompt.hidden = reading && this.options.hidePromptWhileSpeaking === true;
+    if (reveal) reveal.hidden = !prompt?.hidden;
+  }
+
+  private cancelQuestionSpeech(): void {
+    if (!this.options.speaker) return;
+    this.speechRevision++;
+    this.readingQuestion = false;
+    if (this.speechDelay !== null) clearTimeout(this.speechDelay);
+    this.speechDelay = null;
+    this.options.speaker.cancel();
+    this.updateSpeechControls(false);
+  }
+
+  private skipSpeech(): void {
+    if (!this.readingQuestion) return;
+    this.cancelQuestionSpeech();
+    this.startRecording();
+  }
+
+  private async replayQuestion(): Promise<void> {
+    this.cancelQuestionSpeech();
+    if (this.recordingStarted && !await this.discardRecording()) return;
+    if (this.isOpen) this.presentQuestion();
+  }
+
   private startRecording(): void {
     const { recorder } = this.options;
     this.recordingStarted = false;
@@ -292,7 +407,12 @@ export class InterviewSession {
     const update = () => {
       const recording = !("isRecording" in recorder) || recorder.isRecording === true;
       status.hidden = !recording;
-      if (recording) status.textContent = formatClock(Date.now() - start);
+      if (recording) {
+        const elapsed = Date.now() - start;
+        status.textContent = this.targetMs ? `${formatClock(elapsed)} / ${formatClock(this.targetMs)}` : formatClock(elapsed);
+        if (this.targetMs && elapsed >= this.targetMs) status.dataset.overtime = "true";
+        else delete status.dataset.overtime;
+      }
       else this.clearTimer();
     };
     this.timer = setInterval(update, 1000);
@@ -302,6 +422,7 @@ export class InterviewSession {
 
   private startLevelMeter(recorder: InterviewRecorderLike): void {
     const bars = this.screen?.querySelectorAll(".mia-interview-level span");
+    const warning = this.screen?.querySelector<HTMLElement>(".mia-interview-silence");
     if (!bars?.length || typeof recorder.getLevel !== "function") return;
     this.levelTimer = setInterval(() => {
       if ("isRecording" in recorder && recorder.isRecording !== true) {
@@ -310,8 +431,12 @@ export class InterviewSession {
         if (status) status.hidden = true;
         return;
       }
-      let lit = 0;
-      try { lit = levelBars(recorder.getLevel!()); } catch { /* 입력을 읽지 못한 동안 막대를 끈다. */ }
+      let level = 0;
+      try { level = recorder.getLevel!(); } catch { /* 입력을 읽지 못한 동안 무음으로 처리한다. */ }
+      const lit = levelBars(level);
+      this.recordedMs += 100;
+      this.silenceMonitor = updateSilenceMonitor(this.silenceMonitor, level, this.recordedMs);
+      if (warning) warning.hidden = !this.silenceMonitor.warningVisible;
       bars.forEach((bar, index) => {
         if (index < lit) bar.setAttribute("data-on", "true");
         else bar.removeAttribute("data-on");
@@ -333,6 +458,7 @@ export class InterviewSession {
     const entry = this.queued[this.currentIndex];
     if (!entry) return;
     const { recorder } = this.options;
+    this.cancelQuestionSpeech();
     this.clearTimer();
     const started = this.recordingStarted;
     this.recordingStarted = false;
@@ -340,7 +466,7 @@ export class InterviewSession {
     const lostMidway = started && recorder !== null && "isRecording" in recorder && recorder.isRecording !== true;
     let recording: InterviewRecording | null = null;
     try {
-      recording = await recorder?.stop() ?? null;
+      if (started && recorder) recording = await recorder.stop();
     } catch {
       // 녹음 실패 항목도 출제 순서대로 리뷰에 남긴다.
     }
@@ -354,12 +480,12 @@ export class InterviewSession {
       this.notify("이 질문의 녹음을 저장하지 못했습니다.");
     }
     this.completedItems.push({
-      ...entry, order: this.currentIndex + 1, recording, recordingStatus, reviewed: false,
+      ...entry, order: this.currentIndex + 1, recording, recordingStatus, reviewed: false, retry: false,
     });
     if (this.currentIndex + 1 < this.queued.length) {
       this.practiceIndex++;
       this.render();
-      this.startRecording();
+      this.presentQuestion();
     } else {
       recorder?.releaseStream();
       this.currentPhase = "completed";
@@ -369,13 +495,24 @@ export class InterviewSession {
 
   private async rerecord(): Promise<void> {
     if (!this.options.recorder) return;
+    this.cancelQuestionSpeech();
+    if (this.recordingStarted && !await this.discardRecording()) return;
+    if (this.isOpen) this.startRecording();
+  }
+
+  private async discardRecording(): Promise<boolean> {
     this.clearTimer();
     try {
-      await this.options.recorder.discard();
+      await this.options.recorder?.discard();
+      this.recordingStarted = false;
+      return true;
     } catch {
-      if (this.isOpen) this.notify("이전 녹음을 버리지 못했습니다.");
+      if (this.isOpen) {
+        this.notify("이전 녹음을 버리지 못했습니다.");
+        // 녹음기를 안전하게 비우지 못했으므로 낭독을 시작하지 않는다.
+      }
+      return false;
     }
-    if (this.isOpen) this.startRecording();
   }
 
   private advanceFollowUp(): void {
@@ -394,6 +531,7 @@ export class InterviewSession {
   private async finishEarly(): Promise<void> {
     if (!this.items.length) return;
     if (this.phase === "practicing") {
+      this.cancelQuestionSpeech();
       this.clearTimer();
       const { recorder } = this.options;
       try {
@@ -415,7 +553,7 @@ export class InterviewSession {
 
   private goToReview(index: number): void {
     const item = this.completedItems[index];
-    if (!item) return;
+    if (!item || (item.reviewed && index === this.reviewIndex)) return;
     this.reviewingIndex = index;
     item.reviewed = true;
     this.render();
@@ -427,12 +565,50 @@ export class InterviewSession {
     return this.items.filter(item => item.recordingStatus === "recorded").length;
   }
 
+  private checkedQuestions(): string[] {
+    return this.completedItems.filter(item => item.retry).map(item => item.questionId);
+  }
+
+  private retryChecked(): void {
+    const ids = this.checkedQuestions();
+    if (!ids.length || !this.options.onRetry) return;
+    this.close();
+    this.options.onRetry(ids);
+  }
+
+  private updateRetryAction(actions: HTMLElement): void {
+    const count = this.checkedQuestions().length;
+    const existing = actions.querySelector<HTMLButtonElement>('button[data-action="retry-checked"]');
+    if (!count || !this.options.onRetry) {
+      existing?.remove();
+      return;
+    }
+    const label = `체크한 ${count}문제 다시 연습`;
+    if (existing) existing.textContent = label;
+    else actions.prepend(this.button("retry-checked", label, () => this.retryChecked()));
+  }
+
+  private toggleRetry(): void {
+    const item = this.completedItems[this.reviewIndex];
+    if (!item || !this.screen) return;
+    item.retry = !item.retry;
+    this.screen.querySelector('button[data-action="toggle-retry"]')?.setAttribute("aria-pressed", String(item.retry));
+    const navButton = this.screen.querySelector<HTMLButtonElement>(`.mia-interview-nav button[data-index="${this.reviewIndex}"]`);
+    if (navButton) {
+      if (item.retry) navButton.dataset.retry = "true";
+      else delete navButton.dataset.retry;
+    }
+    const actions = this.screen.querySelector<HTMLElement>(".mia-interview-bar .mia-interview-actions");
+    if (actions) this.updateRetryAction(actions);
+  }
+
   private requestClose(): void {
-    if (this.phase !== "practicing" && !this.recordingCount) {
+    const retryCount = this.phase === "reviewing" && this.options.onRetry ? this.checkedQuestions().length : 0;
+    if (this.phase !== "practicing" && !this.recordingCount && !retryCount) {
       this.close();
       return;
     }
-    if (!this.root || this.confirm) return;
+    if (!this.root || this.confirm || this.keywordSheet) return;
     const confirm = this.element("div", "mia-interview-confirm");
     confirm.setAttribute("role", "alertdialog");
     confirm.setAttribute("aria-modal", "true");
@@ -451,6 +627,9 @@ export class InterviewSession {
     if (practicing && this.items.length) {
       actions.append(this.button("confirm-review", `지금까지 녹음한 ${this.items.length}문제로 리뷰하기`,
         () => this.transition(() => this.finishEarly())));
+    }
+    if (retryCount) {
+      actions.append(this.button("confirm-retry", `체크한 ${retryCount}문제 다시 면접 보기`, () => this.retryChecked()));
     }
     actions.append(
       this.button("confirm-discard", "녹음 버리고 종료", () => this.close()),
@@ -505,6 +684,7 @@ export class InterviewSession {
     button.addEventListener("click", () => {
       if (!this.root || this.pending || !button.isConnected) return;
       if (this.confirm && !this.confirm.contains(button)) return;
+      if (this.keywordSheet && !this.keywordSheet.contains(button) && action !== "keyword") return;
       run();
     });
     return button;
@@ -525,6 +705,10 @@ export class InterviewSession {
   private markdown(parent: HTMLElement, text: string, sourcePath: string): void {
     const body = this.element("div", "mia-interview-markdown markdown-rendered");
     parent.append(body);
+    this.renderMarkdownInto(body, text, sourcePath);
+  }
+
+  private renderMarkdownInto(body: HTMLElement, text: string, sourcePath: string): void {
     const onError = () => {
       if (body.isConnected) this.notify("마크다운을 표시하지 못했습니다.");
     };
@@ -539,6 +723,7 @@ export class InterviewSession {
     const root = this.root;
     if (!root) return;
     this.clearAudio();
+    this.dismissKeywordSheet(false);
     this.confirm = null;
     this.screen = this.element("div", "mia-interview-screen");
     root.dataset.phase = this.phase;
@@ -563,11 +748,12 @@ export class InterviewSession {
         card.append(this.element("p", "mia-interview-meta", details.join(" · ")));
       }
     }
-    card.append(this.title(question.heading, question.filePath));
-    // 기존 학습 화면과 같게: 제목과 본문이 같으면 본문을 생략하고, 출처 표시 줄은 숨긴다.
-    if (question.questionMarkdown.trim() !== question.heading.trim()) {
-      this.markdown(card, withoutSourceAttribution(question.questionMarkdown), question.filePath);
-    }
+    const prompt = withoutSourceAttribution(question.questionMarkdown);
+    const hasPrompt = prompt.trim() !== "" && question.questionMarkdown.trim() !== question.heading.trim();
+    // 실전에서는 제목(큰 주제)을 빼고 질문 본문만 보여 준다. 리뷰에서는 맥락을 위해 제목도 함께 보여 준다.
+    // 본문이 없거나 제목과 같은 문제는 제목만 보여 준다 (출처 표시 줄은 숨김).
+    if (review || !hasPrompt) card.append(this.title(question.heading, question.filePath));
+    if (hasPrompt) this.markdown(card, prompt, question.filePath);
     return card;
   }
 
@@ -586,6 +772,22 @@ export class InterviewSession {
     const body = this.element("main", "mia-interview-practice");
     const question = this.options.questions.get(item.questionId);
     if (question) body.append(this.questionCard(question));
+    if (this.options.speaker) {
+      const speaking = this.element("div", "mia-interview-speaking");
+      speaking.hidden = true;
+      const status = this.element("span", "", "질문 읽는 중…");
+      status.setAttribute("role", "status");
+      speaking.append(status, this.button("skip-speech", "바로 답하기", () => this.skipSpeech()));
+      if (this.options.hidePromptWhileSpeaking) {
+        const reveal = this.button("show-prompt", "질문 보기", () => {
+          const prompt = body.querySelector<HTMLElement>(".mia-interview-question");
+          if (prompt) prompt.hidden = false;
+          reveal.hidden = true;
+        });
+        speaking.append(reveal);
+      }
+      body.prepend(speaking);
+    }
     screen.append(bar, body);
 
     const footer = this.element("footer", "mia-interview-footer");
@@ -601,6 +803,11 @@ export class InterviewSession {
       rec.hidden = true;
       footer.append(rec);
       if (typeof this.options.recorder.getLevel === "function") {
+        const warning = this.element("p", "mia-interview-silence", "마이크 소리가 들리지 않습니다. 음소거 또는 입력 장치를 확인하세요.");
+        warning.setAttribute("role", "status");
+        warning.setAttribute("aria-live", "polite");
+        warning.hidden = !this.silenceMonitor.warningVisible;
+        screen.append(warning);
         const level = this.element("span", "mia-interview-level");
         level.setAttribute("aria-hidden", "true");
         for (let index = 0; index < INTERVIEW_LEVEL_BARS; index++) level.append(this.element("span"));
@@ -623,9 +830,16 @@ export class InterviewSession {
 
   private renderCompleted(screen: HTMLElement): void {
     const card = this.element("section", "mia-interview-completed");
-    const duration = this.items.reduce((total, item) => total + (item.recording?.durationMs ?? 0), 0);
-    const summary = `${this.items.length}문제 완료 · 녹음 ${this.recordingCount}개 · 총 답변 시간 ${formatTotalDuration(duration)}`;
+    const stats = summarizeInterviewSession(this.items.map(({ order, recording }) => ({
+      order, durationMs: recording?.durationMs ?? null,
+    })), this.targetMs / 1000);
+    const summary = `${stats.totalQuestions}문제 완료 · 녹음 ${stats.recordedCount}개 · 총 답변 시간 ${formatTotalDuration(stats.totalDurationMs)}`;
     card.append(this.element("h2", "", "면접 연습 완료"), this.element("p", "mia-interview-summary", summary));
+    if (stats.averageDurationMs !== null && stats.longest) {
+      const description = `평균 ${formatTotalDuration(stats.averageDurationMs)} · 최장 ${stats.longest.order}번 (${formatClock(stats.longest.durationMs)})`;
+      const overtime = this.targetMs ? ` · 목표 초과 ${stats.overtimeCount}문제` : "";
+      card.append(this.element("p", "mia-interview-stats", description + overtime));
+    }
     const actions = this.element("div", "mia-interview-actions");
     actions.append(
       this.button("enter-review", "리뷰 모드로 들어가기", () => this.handleKeyAction("enter-review")),
@@ -645,18 +859,27 @@ export class InterviewSession {
       button.dataset.index = String(index);
       if (item.linkMeta) button.dataset.linked = "true";
       if (item.reviewed) button.dataset.reviewed = "true";
+      if (item.retry) button.dataset.retry = "true";
+      if (item.recording && this.isOvertime(item.recording.durationMs)) button.dataset.overtime = "true";
       if (index === this.reviewIndex) button.setAttribute("aria-current", "step");
       nav.append(button);
     });
     const actions = this.element("div", "mia-interview-actions");
     actions.append(...this.fullscreenButtons(), this.button("end-review", "리뷰 끝내기", () => this.requestClose()));
+    this.updateRetryAction(actions);
     bar.append(nav, actions);
     screen.append(bar);
 
     const item = this.completedItems[this.reviewIndex]!;
     const question = this.options.questions.get(item.questionId);
     const body = this.element("main", "mia-interview-review");
-    if (question) body.append(this.questionCard(question, item));
+    const retry = this.button("toggle-retry", "다시 연습 (M)", () => this.toggleRetry());
+    retry.setAttribute("aria-pressed", String(item.retry));
+    if (question) {
+      const card = this.questionCard(question, item);
+      card.append(retry);
+      body.append(card);
+    } else body.append(retry);
     body.append(this.player(item.recording));
     if (question) body.append(this.answerCard(question));
     screen.append(body);
@@ -674,10 +897,64 @@ export class InterviewSession {
       if (!keywords.length) continue;
       const row = this.element("div", "mia-interview-keywords");
       row.append(this.element("span", "mia-interview-meta", label));
-      for (const keyword of keywords) row.append(this.element("span", "mia-interview-chip", keyword.label || keyword.target));
+      for (const { target, label: alias } of keywords) {
+        const label = alias || target;
+        if (!this.options.loadKeywordMeaning) {
+          row.append(this.element("span", "mia-interview-chip", label));
+          continue;
+        }
+        const chip = this.button("keyword", label,
+          () => { void this.openKeywordSheet(chip, target, label, question.filePath); }, "mia-interview-chip");
+        chip.setAttribute("aria-label", `${label} 의미 보기`);
+        row.append(chip);
+      }
       card.append(row);
     }
     return card;
+  }
+
+  private async openKeywordSheet(trigger: HTMLButtonElement, target: string, label: string, sourcePath: string): Promise<void> {
+    const { loadKeywordMeaning } = this.options;
+    if (!this.root || !this.screen || !loadKeywordMeaning) return;
+    this.dismissKeywordSheet(false);
+    const revision = ++this.keywordRevision;
+    const sheet = this.element("div", "mia-interview-keyword-sheet");
+    sheet.setAttribute("role", "dialog");
+    sheet.setAttribute("aria-modal", "true");
+    sheet.setAttribute("aria-label", `${label} 의미 보기`);
+    sheet.tabIndex = -1;
+    const body = this.element("div", "mia-interview-keyword-body markdown-rendered", "불러오는 중…");
+    const card = this.element("div", "mia-interview-confirm-card");
+    const close = this.button("close-keyword", "닫기", () => this.dismissKeywordSheet());
+    card.append(this.element("h2", "", label), body, close);
+    sheet.append(card);
+    sheet.addEventListener("click", event => { if (event.target === sheet) this.dismissKeywordSheet(); });
+    this.keywordSheet = sheet;
+    this.keywordTrigger = trigger;
+    this.screen.inert = true;
+    this.root.append(sheet);
+    close.focus();
+    try {
+      const content = await loadKeywordMeaning(target, label, sourcePath);
+      if (revision !== this.keywordRevision) return;
+      body.textContent = "";
+      if (content.markdown?.trim()) this.renderMarkdownInto(body, content.markdown, content.filePath);
+      else body.textContent = "아직 의미가 적혀 있지 않습니다.";
+      if (content.warning) body.after(this.element("p", "mia-warning", content.warning));
+    } catch {
+      if (revision === this.keywordRevision) body.textContent = "의미를 불러오지 못했습니다.";
+    }
+  }
+
+  private dismissKeywordSheet(restoreFocus = true): void {
+    if (!this.keywordSheet) return;
+    this.keywordRevision++;
+    this.keywordSheet.remove();
+    this.keywordSheet = null;
+    if (this.screen) this.screen.inert = false;
+    const trigger = this.keywordTrigger;
+    this.keywordTrigger = null;
+    if (restoreFocus && trigger?.isConnected) trigger.focus();
   }
 
   private player(recording: InterviewRecording | null): HTMLElement {
@@ -688,6 +965,8 @@ export class InterviewSession {
     }
     const audio = this.element("audio");
     this.audio = audio;
+    this.autoPlayPending = this.reviewAutoPlay;
+    this.effectiveDurationSec = recording.durationMs / 1000;
     audio.preload = "metadata";
     const toggle = this.button("toggle-play", "내 녹음 듣기", () => this.handleKeyAction("toggle-play"));
     const rate = this.button("rate", formatPlaybackRate(this.playbackRate), () => {
@@ -698,32 +977,61 @@ export class InterviewSession {
     });
     rate.title = "배속 바꾸기 (S)";
     rate.setAttribute("aria-label", "재생 배속 바꾸기 (S)");
+    const autoPlay = this.button("toggle-autoplay", "자동 재생", () => this.toggleAutoPlay());
+    autoPlay.setAttribute("aria-pressed", String(this.reviewAutoPlay));
+    autoPlay.title = "문제 넘길 때 자동 재생 (A)";
     const seek = this.element("input", "mia-interview-seek");
     seek.type = "range";
     seek.min = "0";
-    seek.max = String(recording.durationMs / 1000);
+    seek.max = String(this.effectiveDurationSec);
     seek.step = "any";
     seek.value = "0";
     seek.setAttribute("aria-label", "녹음 재생 위치");
     const time = this.element("span", "mia-interview-time");
+    if (this.isOvertime(recording.durationMs)) time.dataset.overtime = "true";
     const updateTime = () => {
-      const seconds = Math.min(Number(seek.max), audio.currentTime);
+      if (this.audio !== audio || this.probingDuration) return;
+      const seconds = Math.min(this.effectiveDurationSec, audio.currentTime);
       seek.value = String(seconds);
-      time.textContent = `${formatClock(seconds * 1000)} / ${formatClock(recording.durationMs)}`;
+      time.textContent = `${formatClock(seconds * 1000)} / ${formatClock(this.effectiveDurationSec * 1000)}`;
     };
-    const updateToggle = () => { toggle.textContent = audio.paused || audio.ended ? "내 녹음 듣기" : "일시정지"; };
+    const updateDuration = () => {
+      if (this.audio !== audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+      this.effectiveDurationSec = audio.duration;
+      seek.max = String(audio.duration);
+      updateTime();
+    };
+    const updateToggle = () => {
+      toggle.textContent = this.autoPlayPending || (!audio.paused && !audio.ended) ? "일시정지" : "내 녹음 듣기";
+    };
     seek.addEventListener("input", () => this.seekTo(Number(seek.value)));
     audio.addEventListener("timeupdate", updateTime);
+    audio.addEventListener("durationchange", updateDuration);
+    audio.addEventListener("loadedmetadata", updateDuration);
     audio.addEventListener("play", updateToggle);
-    audio.addEventListener("pause", updateToggle);
+    audio.addEventListener("pause", () => {
+      if (this.audio === audio) this.autoPlayPending = false;
+      updateToggle();
+    });
     audio.addEventListener("ended", updateToggle);
-    this.prepareWebmDuration(audio);
+    this.prepareWebmDuration(audio, ready => {
+      updateTime();
+      if (!this.autoPlayPending) return;
+      this.autoPlayPending = false;
+      updateToggle();
+      if (ready) this.playAudio(audio);
+    });
     updateTime();
+    updateToggle();
     audio.src = recording.url;
     this.applyPlaybackRate(audio);
     player.append(audio, toggle, this.button("back5", "−5초", () => this.handleKeyAction("back5")),
-      this.button("forward5", "+5초", () => this.handleKeyAction("forward5")), rate, seek, time);
+      this.button("forward5", "+5초", () => this.handleKeyAction("forward5")), rate, autoPlay, seek, time);
     return player;
+  }
+
+  private isOvertime(durationMs: number): boolean {
+    return this.targetMs > 0 && durationMs > this.targetMs;
   }
 
   private applyPlaybackRate(audio: HTMLAudioElement): void {
@@ -731,20 +1039,32 @@ export class InterviewSession {
     audio.playbackRate = this.playbackRate;
   }
 
-  private prepareWebmDuration(audio: HTMLAudioElement): void {
+  private prepareWebmDuration(audio: HTMLAudioElement, onReady: (ready: boolean) => void): void {
     audio.addEventListener("loadedmetadata", () => {
-      if (this.audio !== audio || Number.isFinite(audio.duration)) return;
+      if (this.audio !== audio) return;
+      if (Number.isFinite(audio.duration)) {
+        onReady(true);
+        return;
+      }
+      let done = false;
+      let fallback: ReturnType<typeof setTimeout> | null = null;
       const reset = () => {
+        if (done) return;
+        done = true;
+        if (fallback !== null) clearTimeout(fallback);
         audio.removeEventListener("durationchange", reset);
         audio.removeEventListener("timeupdate", reset);
-        if (this.audio === audio) this.setAudioTime(audio, 0);
+        if (this.audio !== audio) return;
+        const resetSucceeded = this.setAudioTime(audio, 0);
+        this.probingDuration = false;
+        onReady(resetSucceeded);
       };
       audio.addEventListener("durationchange", reset, { once: true });
       audio.addEventListener("timeupdate", reset, { once: true });
-      if (!this.setAudioTime(audio, 1e9)) {
-        audio.removeEventListener("durationchange", reset);
-        audio.removeEventListener("timeupdate", reset);
-      }
+      this.probingDuration = true;
+      if (!this.setAudioTime(audio, 1e9)) reset();
+      // 보정 이벤트가 끝내 오지 않아도 재생·탐색이 막히지 않도록 일정 시간 뒤 보정을 끝낸다.
+      else fallback = setTimeout(reset, WEBM_PROBE_TIMEOUT_MS);
     }, { once: true });
   }
 
@@ -758,9 +1078,8 @@ export class InterviewSession {
   }
 
   private seekTo(seconds: number): void {
-    const recording = this.items[this.reviewIndex]?.recording;
-    if (!this.audio || !recording) return;
-    this.setAudioTime(this.audio, Math.max(0, Math.min(seconds, recording.durationMs / 1000)));
+    if (!this.audio || this.probingDuration) return;
+    this.setAudioTime(this.audio, Math.max(0, Math.min(seconds, this.effectiveDurationSec)));
   }
 
   private seekBy(seconds: number): void {
@@ -770,15 +1089,37 @@ export class InterviewSession {
   private togglePlayback(): void {
     const audio = this.audio;
     if (!audio) return;
+    const pending = this.autoPlayPending;
+    this.cancelAutoPlay();
     try {
-      if (audio.paused) void audio.play()?.catch(() => {});
-      else audio.pause();
+      if (pending || !audio.paused) audio.pause();
+      else if (!this.probingDuration) this.playAudio(audio);
     } catch {
       // 브라우저가 재생을 거절해도 리뷰는 계속할 수 있다.
     }
   }
 
+  private playAudio(audio: HTMLAudioElement): void {
+    try { void audio.play()?.catch(() => {}); } catch { /* 브라우저가 재생을 거절해도 리뷰를 유지한다. */ }
+  }
+
+  private cancelAutoPlay(): void {
+    if (!this.autoPlayPending) return;
+    this.autoPlayPending = false;
+    const toggle = this.screen?.querySelector('button[data-action="toggle-play"]');
+    if (toggle && this.audio?.paused) toggle.textContent = "내 녹음 듣기";
+  }
+
+  private toggleAutoPlay(): void {
+    this.reviewAutoPlay = !this.reviewAutoPlay;
+    if (!this.reviewAutoPlay) this.cancelAutoPlay();
+    this.screen?.querySelector('button[data-action="toggle-autoplay"]')?.setAttribute("aria-pressed", String(this.reviewAutoPlay));
+    this.options.onReviewAutoPlayChange?.(this.reviewAutoPlay);
+  }
+
   private clearAudio(): void {
+    this.autoPlayPending = false;
+    this.probingDuration = false;
     const audio = this.audio;
     if (!audio) return;
     this.audio = null;
@@ -798,6 +1139,13 @@ const countOptions = [[10, "10"], [DEFAULT_INTERVIEW_COUNT, "20"], [30, "30"], [
 const linkOptions: ReadonlyArray<readonly [InterviewLinkMode, string]> = [
   ["auto-chain", "자동 연계"], ["manual-followup", "수동 꼬리질문"], ["random", "일반 랜덤"],
 ];
+const targetOptions = INTERVIEW_TARGET_SECONDS.map(seconds => [
+  seconds, { 0: "없음", 30: "30초", 60: "1분", 90: "1분 30초" }[seconds],
+] as const);
+const speechRateOptions = INTERVIEW_SPEECH_RATES.map(rate => [rate, `${rate === 1 ? "보통" : `${rate}배`}`] as const);
+
+/** WebM 길이 보정 이벤트를 기다리는 최대 시간(ms). */
+const WEBM_PROBE_TIMEOUT_MS = 1500;
 
 function isActivationKey(code: string): boolean {
   return code === "Enter" || code === "NumpadEnter" || code === "Space";
@@ -813,17 +1161,21 @@ function microphoneMessage(error: unknown): string {
 export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry, owner: object | null = null): void {
   const { Component, MarkdownRenderer, Modal, Notice, Platform, Setting } = obsidianApi();
   if (Platform.isPhone || ctx.plugin.activeInterview) return;
+  const subjects = [...new Set([
+    ...ctx.plugin.listSubjects(),
+    ...ctx.plugin.index.registered.map(question => question.subject),
+  ])].sort((a, b) => a.localeCompare(b, "ko"));
+  const subjectOptions = subjects.map(subject => [subject, subject] as const);
 
   class InterviewSetupModal extends Modal {
     private readonly scopeOptions: Array<readonly [InterviewScope, string]> = [
       ["all", "전체"], ["weak", "취약만 (못 암기·애매)"], ["leech", "자주 틀리는 문제"],
     ];
-    private selectedScope: InterviewScope = entry.scope;
-    private readonly remembered = ctx.plugin.studyUi.interviewPreferences;
-    private count: InterviewCountChoice = this.remembered.count;
-    private linkMode = this.remembered.linkMode;
+    private selectedScope: InterviewScope = entry.scope === "subject" && !subjects.length ? "all" : entry.scope;
+    private subject = entry.subject && subjects.includes(entry.subject) ? entry.subject : subjects[0];
     private readonly supported = isInterviewRecordingSupported();
-    private autoRecord = this.supported && this.remembered.autoRecord;
+    private readonly speechSupported = isInterviewSpeechSupported();
+    private readonly latest: InterviewPreferences = { ...ctx.plugin.studyUi.interviewPreferences };
     private starting = false;
     private pendingRecorder: InterviewRecorder | null = null;
     private controls!: HTMLFieldSetElement;
@@ -837,24 +1189,90 @@ export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry,
 
     constructor() {
       super(ctx.app);
-      if (entry.subject !== undefined) this.scopeOptions.push(["subject", entry.subject]);
+      if (subjects.length) this.scopeOptions.push(["subject", "특정 과목"]);
       if (entry.scope === "filtered") this.scopeOptions.push(["filtered", "현재 목록"]);
+      if (!this.speechSupported) this.latest.speakQuestion = false;
     }
+
+    /** 음성 선택·읽기 속도·미리 듣기. 음성 목록이 늦게 오면(voiceschanged) 목록을 다시 채운다. */
+    private renderVoiceSettings(): void {
+      const latest = this.latest;
+      let select: HTMLSelectElement | null = null;
+      const fill = () => {
+        if (!select) return;
+        const voices = listKoreanVoices();
+        select.replaceChildren();
+        const add = (value: string, label: string) => {
+          const option = select!.ownerDocument.createElement("option");
+          option.value = value;
+          option.textContent = label;
+          select!.append(option);
+        };
+        add("", voices[0] ? `자동 (${voices[0].name})` : "자동");
+        for (const voice of voices) add(voice.voiceURI ?? voice.name, voice.name);
+        // 저장된 음성이 이 기기에 없으면 자동으로 둔다.
+        select.value = [...select.options].some(option => option.value === latest.voiceURI) ? latest.voiceURI : "";
+      };
+      new Setting(this.controls).setName("음성")
+        .setDesc("자연스러운 목소리는 시스템 설정의 손쉬운 사용 → 읽기 및 말하기에서 한국어 Yuna(프리미엄) 음성을 받으면 쓸 수 있습니다.")
+        .addDropdown(dropdown => {
+          select = dropdown.selectEl;
+          fill();
+          dropdown.onChange(value => { latest.voiceURI = value; });
+        })
+        .addButton(button => button.setButtonText("미리 듣기").onClick(() => {
+          this.previewSpeaker?.dispose();
+          this.previewSpeaker = new InterviewSpeaker(undefined, { voiceURI: latest.voiceURI, rate: latest.speechRate });
+          void this.previewSpeaker.speak("안녕하세요. 면접을 시작하겠습니다. 편서풍이 중위도 기후에 미치는 영향을 설명해 주세요.");
+        }));
+      const synthesis = (globalThis as { speechSynthesis?: EventTarget }).speechSynthesis;
+      if (synthesis && typeof synthesis.addEventListener === "function") {
+        synthesis.addEventListener("voiceschanged", fill);
+        this.detachVoices = () => synthesis.removeEventListener("voiceschanged", fill);
+      }
+      this.choice("읽기 속도", speechRateOptions, latest.speechRate, value => { latest.speechRate = value; });
+    }
+
+    private previewSpeaker: InterviewSpeaker | null = null;
+    private detachVoices: (() => void) | null = null;
 
     onOpen(): void {
       this.doc.defaultView?.addEventListener("pagehide", this.onPageHide);
       this.setTitle("면접 연습");
       this.modalEl.addClass("mia-setting-controls");
       this.controls = this.contentEl.createEl("fieldset", { cls: "mia-interview-setup-controls" });
-      this.choice("출제 범위", this.scopeOptions, this.selectedScope, value => { this.selectedScope = value; this.updatePreview(); });
-      this.choice("문제 수", countOptions, this.count, value => { this.count = value; this.updatePreview(); });
-      this.choice("연계 방식", linkOptions, this.linkMode, value => { this.linkMode = value; });
+      const latest = this.latest;
+      this.choice("출제 범위", this.scopeOptions, this.selectedScope, value => {
+        this.selectedScope = value;
+        if (subjectSetting) subjectSetting.settingEl.hidden = value !== "subject";
+        this.updatePreview();
+      });
+      const subjectSetting = this.subject === undefined ? null : this.choice("과목", subjectOptions, this.subject, value => {
+        this.subject = value;
+        this.updatePreview();
+      });
+      if (subjectSetting) subjectSetting.settingEl.hidden = this.selectedScope !== "subject";
+      this.choice("문제 수", countOptions, latest.count, value => { latest.count = value; this.updatePreview(); });
+      this.choice("연계 방식", linkOptions, latest.linkMode, value => { latest.linkMode = value; });
+      this.choice("목표 답변 시간", targetOptions, latest.targetSeconds, value => { latest.targetSeconds = value; });
       new Setting(this.controls).setName("자동 녹음")
         .setDesc(this.supported ? "질문을 열 때마다 마이크 녹음을 시작합니다." : "이 환경에서는 마이크 녹음을 지원하지 않습니다.")
-        .addToggle(toggle => toggle.setValue(this.autoRecord).setDisabled(!this.supported).onChange(value => {
-          this.autoRecord = value;
+        .addToggle(toggle => toggle.setValue(this.supported && latest.autoRecord).setDisabled(!this.supported).onChange(value => {
+          latest.autoRecord = value;
           this.clearMicStatus();
         }));
+      const speech = new Setting(this.controls).setName("면접관 음성으로 질문 읽기");
+      if (!this.speechSupported) speech.setDesc("이 환경에서는 음성으로 질문을 읽을 수 없습니다.");
+      let hidePromptToggle: import("obsidian").ToggleComponent | undefined;
+      speech.addToggle(toggle => toggle.setValue(latest.speakQuestion).setDisabled(!this.speechSupported).onChange(value => {
+        latest.speakQuestion = value;
+        hidePromptToggle?.setDisabled(!value);
+      }));
+      new Setting(this.controls).setName("읽는 동안 질문 숨기기").addToggle(toggle => {
+        hidePromptToggle = toggle.setValue(latest.hidePromptWhileSpeaking).setDisabled(!latest.speakQuestion)
+          .onChange(value => { latest.hidePromptWhileSpeaking = value; });
+      });
+      if (this.speechSupported) this.renderVoiceSettings();
       this.preview = this.contentEl.createEl("p", { cls: "mia-muted", attr: { role: "status" } });
       this.micStatus = this.contentEl.createEl("p", { cls: "mia-warning", attr: { role: "status" } });
       this.micStatus.hidden = true;
@@ -864,13 +1282,18 @@ export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry,
           this.skipButton.hidden = true;
         })
         .addButton(button => {
-          this.startButton = button.setButtonText("면접 시작").setCta().onClick(() => { void this.start(this.autoRecord); }).buttonEl;
+          this.startButton = button.setButtonText("면접 시작").setCta()
+            .onClick(() => { void this.start(this.supported && latest.autoRecord); }).buttonEl;
         });
       this.updatePreview();
     }
 
     onClose(): void {
       this.doc.defaultView?.removeEventListener("pagehide", this.onPageHide);
+      this.previewSpeaker?.dispose();
+      this.previewSpeaker = null;
+      this.detachVoices?.();
+      this.detachVoices = null;
       this.pendingRecorder?.dispose();
       this.pendingRecorder = null;
       if (ctx.plugin.activeInterview === this) { ctx.plugin.activeInterview = null; ctx.plugin.activeInterviewOwner = null; }
@@ -879,8 +1302,8 @@ export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry,
 
     private choice<T extends string | number>(
       label: string, options: ReadonlyArray<readonly [T, string]>, current: T, onChange: (value: T) => void,
-    ): void {
-      new Setting(this.controls).setName(label).addDropdown(dropdown => {
+    ): import("obsidian").Setting {
+      return new Setting(this.controls).setName(label).addDropdown(dropdown => {
         dropdown.selectEl.setAttribute("aria-label", label);
         for (const [value, text] of options) dropdown.addOption(String(value), text);
         dropdown.setValue(String(current)).onChange(value => {
@@ -891,7 +1314,9 @@ export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry,
     }
 
     private pool(): InterviewQuestion[] {
-      return selectInterviewPool(ctx.plugin.index.registered, ctx.plugin.store.reviews, { ...entry, scope: this.selectedScope });
+      return selectInterviewPool(ctx.plugin.index.registered, ctx.plugin.store.reviews, {
+        ...entry, scope: this.selectedScope, ...(this.subject === undefined ? {} : { subject: this.subject }),
+      });
     }
 
     private clearMicStatus(): void {
@@ -900,8 +1325,7 @@ export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry,
 
     private updatePreview(): void {
       const size = this.pool().length;
-      const shortage = (this.selectedScope === "weak" || this.selectedScope === "leech")
-        && this.count !== "all" && size > 0 && size < this.count;
+      const shortage = this.latest.count !== "all" && size < this.latest.count;
       this.preview.textContent = shortage ? `대상 문제가 ${size}개뿐이라 ${size}문제만 출제합니다.` : `대상 문제 ${size}개`;
       this.startButton.disabled = this.skipButton.disabled = this.starting || !size;
     }
@@ -911,9 +1335,7 @@ export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry,
       this.starting = this.controls.disabled = true;
       this.clearMicStatus();
       this.updatePreview();
-      const recorder = recordAudio ? new InterviewRecorder(undefined, () => {
-        new Notice("녹음이 끊겼습니다. 이 질문은 녹음 없음으로 진행합니다.");
-      }) : null;
+      const recorder = recordAudio ? this.createRecorder() : null;
       this.pendingRecorder = recorder;
       try {
         try {
@@ -927,8 +1349,12 @@ export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry,
         }
         if (ctx.plugin.activeInterview === this) {
           const pool = this.pool();
-          if (pool.length) this.openSession(pool, recorder);
-          else recorder?.dispose();
+          if (pool.length) {
+            const queue = buildInterviewQueue(pool, ctx.plugin.store.reviews, ctx.plugin.fsrs, {
+              count: this.latest.count, linkMode: this.latest.linkMode, maxChainLength: DEFAULT_MAX_CHAIN_LENGTH,
+            });
+            this.openSession(pool, queue, recorder);
+          } else recorder?.dispose();
         }
       } catch {
         recorder?.dispose();
@@ -942,25 +1368,83 @@ export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry,
       }
     }
 
-    private openSession(pool: InterviewQuestion[], recorder: InterviewRecorder | null): void {
+    private createRecorder(): InterviewRecorder {
+      return new InterviewRecorder(undefined, () => {
+        new Notice("녹음이 끊겼습니다. 이 질문은 녹음 없음으로 진행합니다.");
+      });
+    }
+
+    private async retry(pool: InterviewQuestion[], ids: string[]): Promise<void> {
+      const { plugin } = ctx;
+      if (plugin.activeInterview || !ids.length) return;
+      const queue = ids.map(questionId => ({ questionId, linkMeta: null, extra: false }));
+      let recorder = this.supported && this.latest.autoRecord ? this.createRecorder() : null;
+      const view = this.doc.defaultView;
+      const acquiring = { close: () => {
+        view?.removeEventListener("pagehide", acquiring.close);
+        recorder?.dispose();
+        recorder = null;
+        if (plugin.activeInterview === acquiring) {
+          plugin.activeInterview = null;
+          plugin.activeInterviewOwner = null;
+        }
+      } };
+      plugin.activeInterview = acquiring;
+      plugin.activeInterviewOwner = owner;
+      view?.addEventListener("pagehide", acquiring.close);
+      try {
+        try {
+          await recorder?.acquire();
+        } catch {
+          recorder?.dispose();
+          recorder = null;
+          if (plugin.activeInterview !== acquiring) return;
+          new Notice("마이크를 다시 열지 못해 녹음 없이 시작합니다.");
+        }
+        if (plugin.activeInterview === acquiring) {
+          this.openSession(pool, queue, recorder);
+          recorder = null;
+        }
+      } catch {
+        new Notice("면접을 시작하지 못했습니다.");
+      } finally {
+        acquiring.close();
+      }
+    }
+
+    private async loadKeywordMeaning(target: string, label: string, sourcePath: string): Promise<InterviewKeywordContent> {
+      const { app } = ctx;
+      const file = app.metadataCache.getFirstLinkpathDest(keywordLinkPath(target), sourcePath);
+      if (!file) return { title: label, filePath: sourcePath, markdown: null, warning: "키워드 노트가 없습니다." };
+      if (file.extension !== "md") {
+        return { title: label, filePath: file.path, markdown: null, warning: "이 링크는 노트가 아닌 파일을 가리킵니다." };
+      }
+      const markdown = await app.vault.cachedRead(file);
+      const meaning = /^ {0,3}##\s+의미\s*$/m.test(markdown)
+        ? readKeywordMeaning(markdown)
+        : markdown.replace(/^\uFEFF?\s*# [^\n]*\n?/, "").trim();
+      return { title: label, filePath: file.path, markdown: meaning || null };
+    }
+
+    private openSession(pool: InterviewQuestion[], queue: readonly InterviewQueueItem[], recorder: InterviewRecorder | null): void {
       const { app, plugin } = ctx;
       const { reviews } = plugin.store;
-      const { fsrs, studyUi } = plugin;
-      const saved = studyUi.interviewPreferences;
-      // 이번 세션에서 정한 설정. 배속을 바꿀 때 저장소를 다시 읽지 않고 이 값을 함께 저장한다
-      // (다시 읽다 실패해 기본값이 돌아오면 사용자의 문제 수·연계 방식 설정을 덮어쓰게 되므로).
-      const latest: InterviewPreferences = {
-        count: this.count, linkMode: this.linkMode, playbackRate: saved.playbackRate,
-        autoRecord: this.supported ? this.autoRecord : saved.autoRecord,
-      };
+      const { fsrs } = plugin;
+      const latest = this.latest;
       const questions = new Map(pool.map(question => [question.id, question]));
-      const queue = buildInterviewQueue(pool, reviews, fsrs, {
-        count: this.count, linkMode: this.linkMode, maxChainLength: DEFAULT_MAX_CHAIN_LENGTH,
-      });
       const component = new Component();
+      const speaker = latest.speakQuestion && this.speechSupported
+        ? new InterviewSpeaker(undefined, { voiceURI: latest.voiceURI, rate: latest.speechRate }) : null;
       const session = new InterviewSession({
-        doc: this.doc, questions, queue, recorder, linkMode: this.linkMode,
-        playbackRate: saved.playbackRate,
+        doc: this.doc, questions, queue, recorder, linkMode: latest.linkMode,
+        playbackRate: latest.playbackRate, targetSeconds: latest.targetSeconds, reviewAutoPlay: latest.reviewAutoPlay,
+        speaker, hidePromptWhileSpeaking: latest.hidePromptWhileSpeaking,
+        loadKeywordMeaning: (target, label, path) => this.loadKeywordMeaning(target, label, path),
+        onRetry: ids => { void this.retry(pool, ids); },
+        onReviewAutoPlayChange: reviewAutoPlay => {
+          latest.reviewAutoPlay = reviewAutoPlay;
+          this.savePreferences({ ...latest });
+        },
         onPlaybackRateChange: playbackRate => {
           latest.playbackRate = playbackRate;
           this.savePreferences({ ...latest });
@@ -972,14 +1456,19 @@ export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry,
         renderMarkdown: (md, el, path) => MarkdownRenderer.render(app, md, el, path, component),
         onClosed: () => {
           if (plugin.activeInterview === session) { plugin.activeInterview = null; plugin.activeInterviewOwner = null; }
+          speaker?.dispose();
           component.unload();
         },
       });
+      const fromSetup = plugin.activeInterview === this;
       this.pendingRecorder = null;
       plugin.activeInterview = session;
+      plugin.activeInterviewOwner = owner;
       try {
-        this.close();
-        if (this.origin?.isConnected && "focus" in this.origin && typeof this.origin.focus === "function") this.origin.focus();
+        if (fromSetup) {
+          this.close();
+          if (this.origin?.isConnected && "focus" in this.origin && typeof this.origin.focus === "function") this.origin.focus();
+        }
         component.load();
         session.open();
         if (session.isOpen) {

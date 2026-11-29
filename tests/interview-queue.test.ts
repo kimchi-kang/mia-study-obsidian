@@ -5,6 +5,7 @@ import {
   buildInterviewQueue, findManualFollowUps, insertFollowUp, linkMetaFor, selectInterviewPool,
   DEFAULT_INTERVIEW_PREFERENCES, formatPlaybackRate, interviewKeyAction, levelBars,
   nextPlaybackRate, parseInterviewPreferences,
+  createSilenceMonitor, extractSpeakableText, speakablePrompt, summarizeInterviewSession, updateSilenceMonitor,
   type InterviewQuestion,
 } from "../src/core/interview-queue";
 import { LEECH_LAPSES } from "../src/core/study-automation";
@@ -31,6 +32,45 @@ describe("면접 조작과 설정", () => {
     expect(parseInterviewPreferences(null)).not.toBe(DEFAULT_INTERVIEW_PREFERENCES);
     expect(parseInterviewPreferences({ count: "all", autoRecord: false, linkMode: "?", playbackRate: 2, scope: "weak" }))
       .toEqual({ ...DEFAULT_INTERVIEW_PREFERENCES, count: "all", autoRecord: false });
+  });
+});
+
+describe("면접 답변 보조 기능", () => {
+  it("기존 설정을 유지하면서 새 필드를 각각 검증한다", () => {
+    expect(parseInterviewPreferences({ count: 10, targetSeconds: 45, speakQuestion: true })).toEqual({
+      ...DEFAULT_INTERVIEW_PREFERENCES, count: 10, targetSeconds: 0, speakQuestion: true,
+    });
+    expect(interviewKeyAction("practicing", { code: "Space" })).toBe("skip-speech");
+    expect(interviewKeyAction("reviewing", { code: "KeyM" })).toBe("toggle-retry");
+  });
+
+  it("첫 무음 틱에서 시간을 재고 음성을 한 번 감지하면 경고를 중단한다", () => {
+    const initial = createSilenceMonitor();
+    const silent = updateSilenceMonitor(initial, NaN, 100);
+    expect(initial.silentSinceMs).toBeNull();
+    expect(updateSilenceMonitor(silent, 0, 6099).warningVisible).toBe(false);
+    expect(updateSilenceMonitor(silent, 0, 6100).warningVisible).toBe(true);
+    const voice = updateSilenceMonitor(silent, 0.03, 6100);
+    expect(updateSilenceMonitor(voice, 0, 12000)).toEqual({
+      heardVoice: true, silentSinceMs: null, warningVisible: false,
+    });
+  });
+
+  it("평균에서 미녹음을 제외하고 최장 동률은 먼저 나온 답변을 고른다", () => {
+    expect(summarizeInterviewSession([
+      { order: 1, durationMs: 30001 }, { order: 2, durationMs: null },
+      { order: 3, durationMs: 30000 }, { order: 4, durationMs: 30001 },
+    ], 30)).toEqual({
+      totalQuestions: 4, recordedCount: 3, totalDurationMs: 90002,
+      averageDurationMs: 30001, longest: { order: 1, durationMs: 30001 }, overtimeCount: 2,
+    });
+  });
+
+  it("낭독에서 마크다운과 출처 줄을 정리하고 중복 질문은 한 번 읽는다", () => {
+    expect(extractSpeakableText("표본은?", "> - [[통계/표본.md#정의]]의 크기 $n$\n~~~\n예시\n~~~\n원문: [[노트]]"))
+      .toBe("표본은? 표본의 크기 수식 코드");
+    expect(extractSpeakableText("## **표본**", "표본")).toBe("표본");
+    expect(extractSpeakableText("질문", "![그림](그림(1).png) [참고](노트(2).md)")).toBe("질문. 참고");
   });
 });
 
@@ -124,5 +164,28 @@ describe("연계 사유의 일치 키워드", () => {
     const base = question("x", { coreKeywords: [{ target: "개념", label: "개념", raw: "" }, { target: "편서풍", label: "편서풍", raw: "" }] });
     const other = question("y", { coreKeywords: [{ target: "개념", label: "개념", raw: "" }, { target: "편서풍", label: "편서풍", raw: "" }] });
     expect(linkMetaFor(base, { question: other, score: 7, reasons: [] }).matchedKeywords).toEqual(["편서풍"]);
+  });
+});
+
+describe("낭독 텍스트의 코드 블록", () => {
+  it("여는 펜스보다 긴 닫는 펜스도 코드로 바꾼다", () => {
+    expect(extractSpeakableText("질문", "설명\n```js\nconst a = 1;\n````\n끝")).toBe("질문. 설명 코드 끝");
+  });
+});
+
+describe("실전 낭독 문장", () => {
+  it("제목은 빼고 본문만 읽고, 본문이 없으면 제목을 읽는다", () => {
+    expect(speakablePrompt("편서풍", "**편서풍**이 기후에 주는 영향은?\n\n원문: [[노트]]")).toBe("편서풍이 기후에 주는 영향은?");
+    expect(speakablePrompt("자유도의 뜻은?", "")).toBe("자유도의 뜻은?");
+    expect(speakablePrompt("자유도의 뜻은?", "원문: [[노트]]")).toBe("자유도의 뜻은?");
+  });
+});
+
+describe("질문 읽기 음성 설정", () => {
+  it("음성과 읽기 속도를 검증해 기억한다", () => {
+    expect(parseInterviewPreferences({ voiceURI: "com.apple.voice.premium.ko-KR.Yuna", speechRate: 1.1 }))
+      .toMatchObject({ voiceURI: "com.apple.voice.premium.ko-KR.Yuna", speechRate: 1.1 });
+    expect(parseInterviewPreferences({ voiceURI: 3, speechRate: 1.5 })).toMatchObject({ voiceURI: "", speechRate: 1 });
+    expect(parseInterviewPreferences({ voiceURI: "x".repeat(301) }).voiceURI).toBe("");
   });
 });
