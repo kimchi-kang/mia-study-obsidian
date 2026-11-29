@@ -1042,6 +1042,8 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 }
 
 .mia-interview-bar > .mia-interview-actions { margin-inline-start: auto; }
+.mia-interview-touch { display: flex; gap: 10px; margin-inline-start: auto; }
+.mia-interview-touch button { min-height: 44px; padding-inline: 18px; }
 .mia-interview-bar:has(.mia-interview-nav) { flex-wrap: nowrap; }
 .mia-interview-nav {
   display: flex;

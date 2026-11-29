@@ -228,7 +228,8 @@ export function renderDashboard(ctx: StudyPageContext, root: HTMLElement, overvi
     browse.disabled = empty;
     browse.addEventListener("click", () => ctx.startReview(ctx.plugin.index.registered.map(question => question.id), "browse"));
   }
-  if (!Platform.isMobile) {
+  // 면접 연습은 휴대폰만 숨긴다 (태블릿은 마이크·화면 크기가 충분).
+  if (!Platform.isPhone) {
     actions.createEl("button", { text: "면접 연습" }).addEventListener("click", () => ctx.openInterview({ scope: "all" }));
   }
   const saved = overview.resume;
@@ -309,7 +310,7 @@ export function renderDashboard(ctx: StudyPageContext, root: HTMLElement, overvi
       memorize.addEventListener("click", () => {
         ctx.startReview(subjectQuestions(ctx, subject).map(question => question.id), "browse");
       });
-      if (!Platform.isMobile) {
+      if (!Platform.isPhone) {
         card.createEl("button", { text: "면접 연습" }).addEventListener("click", event => {
           event.stopPropagation();
           ctx.openInterview({ scope: "subject", subject });

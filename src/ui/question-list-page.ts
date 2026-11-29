@@ -164,7 +164,7 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
   const resultActions = resultBar.createDiv({ cls: "mia-inline-actions" });
   const testResults = resultActions.createEl("button", { text: "검색 결과 시험" });
   const browseResults = resultActions.createEl("button", { text: "검색 결과 암기" });
-  const interviewResults = Platform.isMobile ? null : resultActions.createEl("button", { text: "현재 목록으로 면접 연습" });
+  const interviewResults = Platform.isPhone ? null : resultActions.createEl("button", { text: "현재 목록으로 면접 연습" });
   const list = root.createDiv({ cls: "mia-list" });
   const pagination = root.createDiv({ cls: "mia-pagination" });
   const renderChips = () => {

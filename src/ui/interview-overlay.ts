@@ -602,6 +602,12 @@ export class InterviewSession {
       footer.append(this.button("followup", `연계 질문 이어받기 (${this.followUps.length})`,
         () => this.handleKeyAction("followup"), "mia-interview-followup"));
     }
+    // 키보드 없이(태블릿 터치) 진행할 수 있는 버튼. 단축키와 같은 동작을 부른다.
+    const touch = this.element("div", "mia-interview-touch");
+    if (this.options.recorder) touch.append(this.button("rerecord", "다시 녹음", () => this.handleKeyAction("rerecord")));
+    const last = this.currentIndex + 1 >= this.queued.length;
+    touch.append(this.button("next-question", last ? "마치기" : "다음 질문", () => this.handleKeyAction("next"), "mod-cta"));
+    footer.append(touch);
     screen.append(footer);
   }
 
@@ -796,7 +802,7 @@ function microphoneMessage(error: unknown): string {
 
 export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry, owner: object | null = null): void {
   const { Component, MarkdownRenderer, Modal, Notice, Platform, Setting } = obsidianApi();
-  if (Platform.isMobile || ctx.plugin.activeInterview) return;
+  if (Platform.isPhone || ctx.plugin.activeInterview) return;
 
   class InterviewSetupModal extends Modal {
     private readonly scopeOptions: Array<readonly [InterviewScope, string]> = [

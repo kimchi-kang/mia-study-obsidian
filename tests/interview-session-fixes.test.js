@@ -111,3 +111,31 @@ it("리뷰 마지막 문제에서 Enter를 누르면 끝내기 확인창이 뜬�
   key("Enter");
   expect(doc.querySelector(".mia-interview-confirm").textContent).toContain("리뷰를 끝낼까요?");
 });
+
+it("키보드 없이 터치 버튼으로 다시 녹음하고 다음 질문·마치기로 진행한다", async () => {
+  const log = [];
+  const recorder = {
+    start() { log.push("start"); }, async discard() { log.push("discard"); }, releaseStream() {}, dispose() {},
+    async stop() { log.push("stop"); return { blob: new Blob(["x"]), url: "blob:a", mimeType: "audio/webm", durationMs: 1000 }; },
+  };
+  const { session, doc } = fixture({ recorder });
+  doc.querySelector('[data-action="rerecord"]').click();
+  await session.whenIdle();
+  expect(log).toEqual(["start", "discard", "start"]);
+  const next = doc.querySelector('[data-action="next-question"]');
+  expect(next.textContent).toBe("다음 질문");
+  next.click();
+  await session.whenIdle();
+  expect(session.currentIndex).toBe(1);
+  const finish = doc.querySelector('[data-action="next-question"]');
+  expect(finish.textContent).toBe("마치기");
+  finish.click();
+  await session.whenIdle();
+  expect(session.phase).toBe("completed");
+});
+
+it("녹음 없이 진행하면 다시 녹음 버튼은 없다", () => {
+  const { doc } = fixture();
+  expect(doc.querySelector('[data-action="rerecord"]')).toBeNull();
+  expect(doc.querySelector('[data-action="next-question"]')).not.toBeNull();
+});
