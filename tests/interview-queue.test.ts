@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Rating } from "ts-fsrs";
 import { FsrsService } from "../src/core/fsrs-service";
 import {
-  buildInterviewQueue, findManualFollowUps, insertFollowUp, selectInterviewPool,
+  buildInterviewQueue, findManualFollowUps, insertFollowUp, linkMetaFor, selectInterviewPool,
   DEFAULT_INTERVIEW_PREFERENCES, formatPlaybackRate, interviewKeyAction, levelBars,
   nextPlaybackRate, parseInterviewPreferences,
   type InterviewQuestion,
@@ -116,5 +116,13 @@ describe("면접 출제 큐", () => {
     expect(result.queue.map(item => [item.questionId, item.linkMeta?.fromQuestionId ?? null]))
       .toEqual([["x", null], ["b", "x"], ["a", null], ["c", null]]);
     expect(queue[3]!.linkMeta?.fromQuestionId).toBe("b");
+  });
+});
+
+describe("연계 사유의 일치 키워드", () => {
+  it("추천 점수처럼 일반어(개념·정의 등)는 일치 키워드로 보여 주지 않는다", () => {
+    const base = question("x", { coreKeywords: [{ target: "개념", label: "개념", raw: "" }, { target: "편서풍", label: "편서풍", raw: "" }] });
+    const other = question("y", { coreKeywords: [{ target: "개념", label: "개념", raw: "" }, { target: "편서풍", label: "편서풍", raw: "" }] });
+    expect(linkMetaFor(base, { question: other, score: 7, reasons: [] }).matchedKeywords).toEqual(["편서풍"]);
   });
 });

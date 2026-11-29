@@ -1,7 +1,7 @@
 import type { FsrsService } from "./fsrs-service";
 import type { QuestionRecord, QuestionReviewState } from "./models";
 import { hasWeakRating } from "./question-query";
-import { recommendQuestions, RecommendationInternals, type QuestionRecommendation } from "./recommendation-engine";
+import { COMMON_KEYWORDS, recommendQuestions, RecommendationInternals, type QuestionRecommendation } from "./recommendation-engine";
 import { isLeech } from "./study-automation";
 
 export type InterviewQuestion = QuestionRecord & { id: string };
@@ -147,7 +147,8 @@ export function buildInterviewQueue(
 function keywordNames(question: QuestionRecord): Set<string> {
   return new Set([...question.coreKeywords, ...question.subKeywords]
     .map(({ target }) => RecommendationInternals.normalizeKeyword(target))
-    .filter(Boolean));
+    // 추천 점수 계산과 같게 '개념'·'정의' 같은 일반어는 일치 키워드로 보여 주지 않는다.
+    .filter(name => Boolean(name) && !COMMON_KEYWORDS.has(name)));
 }
 
 export function linkMetaFor(base: InterviewQuestion, recommendation: QuestionRecommendation): InterviewLinkMeta {

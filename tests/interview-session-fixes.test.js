@@ -1,0 +1,113 @@
+import { JSDOM } from "jsdom";
+import { afterEach, expect, it, vi } from "vitest";
+import { InterviewSession } from "../src/ui/interview-overlay";
+
+const windows = [];
+const sessions = [];
+afterEach(() => {
+  for (const session of sessions.splice(0)) session.close();
+  for (const window of windows.splice(0)) window.close();
+});
+
+const question = (id, overrides = {}) => ({
+  id, heading: `${id} 질문`, questionMarkdown: `${id} 본문`, answerMarkdown: `${id} 정답`,
+  filePath: "지리학/문제은행.md", subject: "지리학", questionType: "정의형", coreKeywords: [], subKeywords: [], ...overrides,
+});
+
+function fixture({ recorder = null, questions = [question("a"), question("b")] } = {}) {
+  const { window } = new JSDOM("<button>시작</button>");
+  windows.push(window);
+  const doc = window.document;
+  window.HTMLMediaElement.prototype.pause = vi.fn();
+  window.HTMLMediaElement.prototype.load = vi.fn();
+  const notify = vi.fn();
+  const session = new InterviewSession({
+    doc, recorder, linkMode: "random", revokeObjectURL: vi.fn(), notify,
+    questions: new Map(questions.map(item => [item.id, item])),
+    queue: questions.map(item => ({ questionId: item.id, linkMeta: null, extra: false })),
+    findFollowUps: () => [],
+    renderMarkdown: (markdown, el) => { el.textContent = markdown; },
+  });
+  sessions.push(session);
+  const key = code => doc.activeElement.dispatchEvent(new window.KeyboardEvent("keydown", { code, bubbles: true, cancelable: true }));
+  session.open();
+  return { session, doc, key, notify };
+}
+
+it("제목과 본문이 같으면 본문을 한 번만 보여 주고 출처 줄은 숨긴다", async () => {
+  const same = question("a", {
+    heading: "편서풍의 영향은?", questionMarkdown: "편서풍의 영향은?",
+    answerMarkdown: "서안 해양성 기후를 만든다.\n\n원문: [[지리학 노트]]",
+  });
+  const { session, doc, key } = fixture({ questions: [same] });
+  expect(doc.querySelector(".mia-interview-question").textContent.match(/편서풍의 영향은\?/g)).toHaveLength(1);
+  key("Enter");
+  await session.whenIdle();
+  key("Enter");
+  const answer = doc.querySelector(".mia-interview-answer").textContent;
+  expect(answer).toContain("서안 해양성 기후");
+  expect(answer).not.toContain("원문");
+});
+
+it("마이크가 끊긴 뒤 질문은 알림 없이 '녹음 없음'으로 넘어간다", async () => {
+  let live = true;
+  const recorder = {
+    get isRecording() { return live; },
+    start() {}, async discard() {}, releaseStream() {}, dispose() {},
+    async stop() { return null; },
+  };
+  const { session, key, notify } = fixture({ recorder });
+  live = false;                 // 첫 질문 도중 끊김 (녹음기가 이미 끊김을 알림)
+  key("Enter");
+  await session.whenIdle();
+  key("Enter");                 // 두 번째 질문은 녹음이 시작조차 안 됨
+  await session.whenIdle();
+  expect(session.items.map(item => item.recordingStatus)).toEqual(["failed", "skipped"]);
+  expect(notify).not.toHaveBeenCalled();
+});
+
+it("저장 실패 알림은 세션에 한 번만 띄운다", async () => {
+  const recorder = { isRecording: true, start() {}, async discard() {}, releaseStream() {}, dispose() {}, async stop() { return null; } };
+  const { session, key, notify } = fixture({ recorder });
+  key("Enter");
+  await session.whenIdle();
+  key("Enter");
+  await session.whenIdle();
+  expect(session.items.map(item => item.recordingStatus)).toEqual(["failed", "failed"]);
+  expect(notify).toHaveBeenCalledTimes(1);
+});
+
+it("녹음이 없을 때와 완료 화면의 확인창 문구가 상황에 맞다", async () => {
+  const recorder = { start() {}, async discard() {}, releaseStream() {}, dispose() {},
+    async stop() { return { blob: new Blob(["x"]), url: "blob:a", mimeType: "audio/webm", durationMs: 1000 }; } };
+  const { session, doc, key } = fixture({ recorder });
+  key("Escape");
+  let confirm = doc.querySelector(".mia-interview-confirm").textContent;
+  expect(confirm).toContain("면접을 종료할까요?");
+  expect(confirm).toContain("아직 저장된 녹음이 없습니다");
+  expect(confirm).not.toContain("녹음 0개");
+  doc.querySelector('[data-action="confirm-continue"]').click();
+  key("Enter");
+  await session.whenIdle();
+  key("Enter");
+  await session.whenIdle();
+  expect(session.phase).toBe("completed");
+  key("Escape");
+  confirm = doc.querySelector(".mia-interview-confirm").textContent;
+  expect(confirm).toContain("면접을 종료할까요?");
+  expect(confirm).toContain("녹음 2개");
+});
+
+it("리뷰 마지막 문제에서 Enter를 누르면 끝내기 확인창이 뜬다", async () => {
+  const recorder = { start() {}, async discard() {}, releaseStream() {}, dispose() {},
+    async stop() { return { blob: new Blob(["x"]), url: "blob:a", mimeType: "audio/webm", durationMs: 1000 }; } };
+  const { session, doc, key } = fixture({ recorder });
+  for (let i = 0; i < 2; i += 1) { key("Enter"); await session.whenIdle(); }
+  key("Enter");
+  expect(session.phase).toBe("reviewing");
+  key("Enter");
+  expect(session.reviewIndex).toBe(1);
+  expect(doc.querySelector(".mia-interview-confirm")).toBeNull();
+  key("Enter");
+  expect(doc.querySelector(".mia-interview-confirm").textContent).toContain("리뷰를 끝낼까요?");
+});

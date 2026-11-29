@@ -155,7 +155,11 @@ describe("면접 세션", () => {
     expect(recorder.releaseStream).toHaveBeenCalledTimes(1);
     expect(session.phase).toBe("reviewing");
     expect(session.items.map(item => item.questionId)).toEqual(["a"]);
+    // 「리뷰 끝내기」는 녹음이 남아 있으면 확인을 먼저 받는다.
     doc.querySelector('[data-action="end-review"]').click();
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    expect(doc.querySelector(".mia-interview-confirm").textContent).toContain("녹음 1개");
+    doc.querySelector('[data-action="confirm-discard"]').click();
     expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:완료");
   });
 

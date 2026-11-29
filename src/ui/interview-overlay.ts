@@ -7,6 +7,7 @@ import {
   type InterviewQuestion, type InterviewQueueItem, type InterviewScope,
 } from "../core/interview-queue";
 import type { QuestionRecommendation } from "../core/recommendation-engine";
+import { withoutSourceAttribution } from "../core/source-attribution";
 import { InterviewMicError, InterviewRecorder, isInterviewRecordingSupported, type InterviewRecording } from "./interview-recorder";
 import type { StudyPageContext } from "./study-page-context";
 
@@ -62,6 +63,10 @@ export class InterviewSession {
   private audio: HTMLAudioElement | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private levelTimer: ReturnType<typeof setInterval> | null = null;
+  /** 현재 질문에서 녹음이 실제로 시작됐는지 (마이크가 끊긴 뒤에는 false). */
+  private recordingStarted = false;
+  /** 녹음 실패 알림은 세션에 한 번만 띄운다. */
+  private failureNotified = false;
   private pending: Promise<void> | null = null;
   private closed = false;
   private practiceIndex = 0;
@@ -225,7 +230,11 @@ export class InterviewSession {
     else if (action === "rerecord") this.transition(() => this.rerecord());
     else if (action === "followup") this.advanceFollowUp();
     else if (action === "next" && this.phase === "practicing") this.transition(() => this.advance());
-    else if (action === "next") this.goToReview(this.reviewIndex + 1);
+    // 리뷰 마지막 문제에서 다음으로 가면 끝내기 확인을 띄워 키보드만으로 마칠 수 있게 한다.
+    else if (action === "next") {
+      if (this.reviewIndex + 1 < this.completedItems.length) this.goToReview(this.reviewIndex + 1);
+      else this.requestClose();
+    }
     else if (action === "prev") this.goToReview(this.reviewIndex - 1);
     else if (action === "toggle-play") this.togglePlayback();
     else if (action === "back5") this.seekBy(-5);
@@ -257,6 +266,7 @@ export class InterviewSession {
 
   private startRecording(): void {
     const { recorder } = this.options;
+    this.recordingStarted = false;
     if (!recorder || !this.screen) return;
     try {
       recorder.start();
@@ -264,6 +274,8 @@ export class InterviewSession {
       this.notify("녹음을 시작하지 못했습니다.");
       return;
     }
+    // 마이크가 이미 끊겨 녹음기가 시작하지 못했으면, 이 질문은 '녹음 없음'으로 넘어간다.
+    this.recordingStarted = !("isRecording" in recorder) || recorder.isRecording === true;
     const status = this.screen.querySelector<HTMLElement>(".mia-interview-rec");
     if (!status) return;
     const start = Date.now();
@@ -312,6 +324,10 @@ export class InterviewSession {
     if (!entry) return;
     const { recorder } = this.options;
     this.clearTimer();
+    const started = this.recordingStarted;
+    this.recordingStarted = false;
+    // 질문 도중 마이크가 끊긴 경우 녹음기가 이미 끊김을 알렸으므로 여기서 다시 알리지 않는다.
+    const lostMidway = started && recorder !== null && "isRecording" in recorder && recorder.isRecording !== true;
     let recording: InterviewRecording | null = null;
     try {
       recording = await recorder?.stop() ?? null;
@@ -322,8 +338,11 @@ export class InterviewSession {
       if (recording) this.revoke(recording.url);
       return;
     }
-    const recordingStatus = recording ? "recorded" : recorder ? "failed" : "skipped";
-    if (recordingStatus === "failed") this.notify("이 질문의 녹음을 저장하지 못했습니다.");
+    const recordingStatus = recording ? "recorded" : recorder && started ? "failed" : "skipped";
+    if (recordingStatus === "failed" && !lostMidway && !this.failureNotified) {
+      this.failureNotified = true;
+      this.notify("이 질문의 녹음을 저장하지 못했습니다.");
+    }
     this.completedItems.push({
       ...entry, order: this.currentIndex + 1, recording, recordingStatus, reviewed: false,
     });
@@ -411,8 +430,12 @@ export class InterviewSession {
     confirm.tabIndex = -1;
     const card = this.element("div", "mia-interview-confirm-card");
     const practicing = this.phase === "practicing";
-    card.append(this.element("h2", "", practicing ? "면접을 종료할까요?" : "리뷰를 끝낼까요?"),
-      this.element("p", "", `${practicing ? "종료하면" : "리뷰를 끝내면 이번 세션의"} 녹음 ${this.recordingCount}개가 모두 삭제됩니다.`));
+    const reviewing = this.phase === "reviewing";
+    const count = this.recordingCount;
+    card.append(this.element("h2", "", reviewing ? "리뷰를 끝낼까요?" : "면접을 종료할까요?"),
+      this.element("p", "", count
+        ? `${reviewing ? "리뷰를 끝내면 이번 세션의" : "종료하면"} 녹음 ${count}개가 모두 삭제됩니다.`
+        : "아직 저장된 녹음이 없습니다. 지금 질문의 답변은 저장되지 않습니다."));
     const actions = this.element("div", "mia-interview-actions");
     // 「지금까지로 리뷰하기」는 실전 중에만 의미가 있다 (완료·리뷰 화면에서는 이미 리뷰할 수 있음).
     if (practicing && this.items.length) {
@@ -531,7 +554,10 @@ export class InterviewSession {
       }
     }
     card.append(this.title(question.heading, question.filePath));
-    this.markdown(card, question.questionMarkdown, question.filePath);
+    // 기존 학습 화면과 같게: 제목과 본문이 같으면 본문을 생략하고, 출처 표시 줄은 숨긴다.
+    if (question.questionMarkdown.trim() !== question.heading.trim()) {
+      this.markdown(card, withoutSourceAttribution(question.questionMarkdown), question.filePath);
+    }
     return card;
   }
 
@@ -607,7 +633,7 @@ export class InterviewSession {
       nav.append(button);
     });
     const actions = this.element("div", "mia-interview-actions");
-    actions.append(this.fullscreenButton(), this.button("end-review", "리뷰 끝내기", () => this.close()));
+    actions.append(this.fullscreenButton(), this.button("end-review", "리뷰 끝내기", () => this.requestClose()));
     bar.append(nav, actions);
     screen.append(bar);
 
@@ -623,7 +649,7 @@ export class InterviewSession {
   private answerCard(question: InterviewQuestion): HTMLElement {
     const card = this.element("article", "mia-interview-answer");
     card.append(this.element("h2", "", "모범답안"));
-    this.markdown(card, question.answerMarkdown, question.filePath);
+    this.markdown(card, withoutSourceAttribution(question.answerMarkdown), question.filePath);
     const groups = [
       { label: "핵심 키워드", keywords: question.coreKeywords },
       { label: "보조 키워드", keywords: question.subKeywords },

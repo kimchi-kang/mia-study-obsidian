@@ -14,6 +14,9 @@ export class InterviewMicError extends Error {
   }
 }
 
+/** stop 이벤트를 기다리는 최대 시간(ms). */
+const STOP_TIMEOUT_MS = 3000;
+
 export const INTERVIEW_MIME_CANDIDATES: readonly string[] = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
 
 export function pickInterviewMimeType(isTypeSupported?: (type: string) => boolean): string {
@@ -109,6 +112,8 @@ export class InterviewRecorder {
       analyser.fftSize = 1024;
       source.connect(analyser);
       this.levelMeter = { analyser, samples: new Uint8Array(analyser.fftSize) };
+      // 마이크 권한을 기다린 뒤 만들어 '일시 정지' 상태로 시작하는 환경이 있어 레벨 막대가 멈추지 않게 깨운다.
+      if (context.state === "suspended") void context.resume().catch(() => undefined);
     } catch {
       this.releaseLevelMeter();
     }
@@ -227,7 +232,11 @@ export class InterviewRecorder {
         keep = save;
         stoppedAt = this.now();
         if (recorder.state === "inactive") finish();
-        else stopRecorder();
+        else {
+          stopRecorder();
+          // 장치 변경 등으로 stop 이벤트가 오지 않아도 면접이 멈추지 않도록, 일정 시간 뒤 모인 조각까지로 마무리한다.
+          setTimeout(() => { if (!settled) finish(); }, STOP_TIMEOUT_MS);
+        }
       },
       cancel,
     };
