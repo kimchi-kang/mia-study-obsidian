@@ -583,6 +583,7 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-view .mia-weak-strip .mia-inline-actions, .mia-view .mia-target-strip > button { margin-inline-start: auto; }
 .mia-view .mia-hero-chips { display: flex; flex-wrap: wrap; align-items: center; align-self: stretch; gap: 6px; margin-bottom: 6px; }
 .mia-view .mia-hero-chips > .mia-hero-refresh { margin-left: auto; min-height: 32px; padding: 4px 12px; font-size: .82em; }
+.mia-view .mia-hero-chips > .mia-hero-refresh + .mia-hero-update { margin-left: 0; }
 .mia-view:is([data-device="phone"], [data-device="tablet"]) .mia-hero-chips > .mia-hero-refresh { min-height: 44px; }
 .mia-view .mia-hero-chips > .mia-hero-date { margin-bottom: 0; }
 .mia-view .mia-hero-date { align-self: flex-start; margin-bottom: 6px; display: inline-block; padding: 3px 12px; font-size: 12px; font-weight: 800; letter-spacing: .06em; }

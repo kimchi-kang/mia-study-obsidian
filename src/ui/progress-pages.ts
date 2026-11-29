@@ -17,6 +17,7 @@ import { forecastReviews, type TargetDateSummary } from "../core/target-dates";
 import { readTargetDates, renderReviewForecast, renderTargetDates, renderUpcomingTarget, targetRecallLabel } from "./target-date-panels";
 import { renderStudyHistory } from "./study-history-panel";
 import { renderCardManagementMenu } from "./card-management-menu";
+import { findBratUpdate } from "./brat-update";
 
 // The dashboard and progress pages: counts, start buttons and per-subject cards.
 
@@ -208,6 +209,19 @@ export function renderDashboard(ctx: StudyPageContext, root: HTMLElement, overvi
     try { await ctx.refreshRecords(); }
     finally { refresh.disabled = false; }
   });
+  // BRAT으로 설치했을 때만 보인다: 누르면 이 플러그인만 GitHub 최신 릴리스로 바로 업데이트한다.
+  const bratUpdate = findBratUpdate(ctx.app);
+  if (bratUpdate) {
+    const update = chips.createEl("button", { text: "업데이트", cls: "mia-hero-refresh mia-hero-update" });
+    update.setAttr("title", "BRAT으로 Major Study 최신 버전을 확인하고 바로 설치합니다.");
+    update.addEventListener("click", async () => {
+      update.disabled = true;
+      new Notice("Major Study 업데이트를 확인합니다…");
+      try { await bratUpdate(); }
+      catch (error) { new Notice(`업데이트하지 못했습니다: ${errorMessage(error)}`); }
+      finally { update.disabled = false; }
+    });
+  }
   action.createEl("h3", { text: empty ? "첫 질문을 추가해 보세요" : hasAvailable ? "오늘 학습을 시작할까요?" : limited ? "오늘 출제할 문제가 없습니다" : "지금 복습할 문제가 없습니다" });
   if (empty) action.createEl("p", { text: "과목 이름, 질문, 정답, 핵심 키워드를 입력하면 바로 학습할 수 있습니다. 과목과 키워드는 함께 만들어집니다." });
   // 왼쪽 숫자 카드와 같은 값이면 되풀이하지 않고, 하루 상한으로 일부만 출제될 때만 차이를 보여 준다.
