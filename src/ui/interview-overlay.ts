@@ -152,6 +152,8 @@ export class InterviewSession {
     const root = this.root;
     if (!root) return;
     const { doc } = this.options;
+    // 지원하지 않는 기기에서 F를 누르면 조용히 무시한다 (나가는 경우는 항상 허용).
+    if (!this.isFullscreen && !this.fullscreenSupported) return;
     try {
       if (this.isFullscreen) await doc.exitFullscreen();
       else await root.requestFullscreen();
@@ -175,13 +177,21 @@ export class InterviewSession {
     if (!hint) return;
     const hints = [this.options.recorder ? "Enter 녹음 종료 후 다음 질문 · R 다시 녹음" : "Enter 다음 질문"];
     if (this.followUps.length) hints.push("Tab 연계 질문");
-    hints.push("F 전체화면");
+    if (this.fullscreenSupported) hints.push("F 전체화면");
     if (fullscreen) hints.push("Esc 전체화면 해제");
     hint.textContent = hints.join(" · ");
   }
 
-  private fullscreenButton(): HTMLButtonElement {
-    return this.button("fullscreen", "", () => { void this.toggleFullscreen(); });
+  /** 이 기기(창)가 요소 전체화면을 지원하는지. iPadOS 등 미지원 환경에서는 버튼·힌트·F 키를 감춘다. */
+  private get fullscreenSupported(): boolean {
+    const { doc } = this.options;
+    const probe = this.root ?? doc.body;
+    return doc.fullscreenEnabled !== false && typeof probe?.requestFullscreen === "function";
+  }
+
+  private fullscreenButtons(): HTMLButtonElement[] {
+    if (!this.fullscreenSupported) return [];
+    return [this.button("fullscreen", "", () => { void this.toggleFullscreen(); })];
   }
 
   private readonly keepFocus = (event: FocusEvent): void => {
@@ -571,7 +581,7 @@ export class InterviewSession {
     const actions = this.element("div", "mia-interview-actions");
     const finish = this.button("finish-early", "여기까지 하고 리뷰", () => this.transition(() => this.finishEarly()));
     finish.disabled = !this.items.length;
-    actions.append(finish, this.fullscreenButton(), this.button("close", "닫기 (Esc)", () => this.requestClose()));
+    actions.append(finish, ...this.fullscreenButtons(), this.button("close", "닫기 (Esc)", () => this.requestClose()));
     bar.append(actions);
     const body = this.element("main", "mia-interview-practice");
     const question = this.options.questions.get(item.questionId);
@@ -639,7 +649,7 @@ export class InterviewSession {
       nav.append(button);
     });
     const actions = this.element("div", "mia-interview-actions");
-    actions.append(this.fullscreenButton(), this.button("end-review", "리뷰 끝내기", () => this.requestClose()));
+    actions.append(...this.fullscreenButtons(), this.button("end-review", "리뷰 끝내기", () => this.requestClose()));
     bar.append(nav, actions);
     screen.append(bar);
 

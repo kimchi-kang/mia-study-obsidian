@@ -16,6 +16,8 @@ function fixture(recorder = null, { linkMode = "random", followUps = [], playbac
   const doc = window.document;
   window.HTMLMediaElement.prototype.pause = vi.fn();
   window.HTMLMediaElement.prototype.load = vi.fn();
+  // jsdom에는 Fullscreen API가 없어, 지원하는 기기처럼 보이게 한다.
+  window.HTMLElement.prototype.requestFullscreen = async () => {};
   const entry = doc.querySelector("button");
   entry.focus();
   const question = id => ({

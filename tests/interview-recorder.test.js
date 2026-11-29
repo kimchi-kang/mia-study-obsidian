@@ -93,3 +93,37 @@ it("일시 정지 상태로 만들어진 오디오 컨텍스트를 깨운다", a
   expect(resume).toHaveBeenCalledTimes(1);
   recorder.dispose();
 });
+
+it("정상적으로 멈춘 녹음은 대기 타이머를 남기지 않는다", async () => {
+  vi.useFakeTimers();
+  try {
+    const track = Object.assign(new EventTarget(), { stop: vi.fn() });
+    const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
+    class QuickRecorder extends EventTarget {
+      static isTypeSupported() { return true; }
+      state = "inactive";
+      mimeType = "audio/webm";
+      start() { this.state = "recording"; }
+      stop() {
+        this.state = "inactive";
+        const data = new Event("dataavailable");
+        data.data = new Blob(["조각"]);
+        this.dispatchEvent(data);
+        this.dispatchEvent(new Event("stop"));
+      }
+    }
+    const recorder = new InterviewRecorder({
+      mediaDevices: { getUserMedia: async () => stream },
+      MediaRecorder: QuickRecorder,
+      createObjectURL: () => "blob:빠름",
+      now: () => 0,
+    });
+    await recorder.acquire();
+    recorder.start();
+    expect((await recorder.stop())?.url).toBe("blob:빠름");
+    expect(vi.getTimerCount()).toBe(0);
+    recorder.dispose();
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -139,3 +139,13 @@ it("녹음 없이 진행하면 다시 녹음 버튼은 없다", () => {
   expect(doc.querySelector('[data-action="rerecord"]')).toBeNull();
   expect(doc.querySelector('[data-action="next-question"]')).not.toBeNull();
 });
+
+it("전체화면을 지원하지 않는 기기에서는 전체화면 버튼·힌트를 감추고 F를 무시한다", async () => {
+  const { session, doc, key, notify } = fixture();
+  expect(doc.querySelector('[data-action="fullscreen"]')).toBeNull();
+  expect(doc.querySelector(".mia-interview-hint").textContent).not.toContain("전체화면");
+  key("KeyF");
+  await Promise.resolve();
+  expect(notify).not.toHaveBeenCalled();
+  expect(session.isOpen).toBe(true);
+});

@@ -175,6 +175,7 @@ export class InterviewRecorder {
     let stoppedAt: number | undefined;
     let keep = false;
     let settled = false;
+    let stopTimeout: ReturnType<typeof setTimeout> | null = null;
     let resolve!: (recording: InterviewRecording | null) => void;
     const result = new Promise<InterviewRecording | null>(done => { resolve = done; });
 
@@ -184,6 +185,9 @@ export class InterviewRecorder {
     const finish = () => {
       if (settled) return;
       settled = true;
+      // 정상적으로 끝나면 대기 타이머를 남기지 않는다.
+      if (stopTimeout !== null) clearTimeout(stopTimeout);
+      stopTimeout = null;
       recorder.removeEventListener("dataavailable", onData);
       recorder.removeEventListener("stop", finish);
       recorder.removeEventListener("error", onError);
@@ -235,7 +239,7 @@ export class InterviewRecorder {
         else {
           stopRecorder();
           // 장치 변경 등으로 stop 이벤트가 오지 않아도 면접이 멈추지 않도록, 일정 시간 뒤 모인 조각까지로 마무리한다.
-          setTimeout(() => { if (!settled) finish(); }, STOP_TIMEOUT_MS);
+          if (!settled) stopTimeout = setTimeout(() => { if (!settled) finish(); }, STOP_TIMEOUT_MS);
         }
       },
       cancel,
