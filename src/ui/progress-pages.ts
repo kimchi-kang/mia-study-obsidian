@@ -1,4 +1,4 @@
-import { Modal, Notice } from "obsidian";
+import { Modal, Notice, Platform } from "obsidian";
 import { calculateProgress, type ProgressCounts } from "../core/progress";
 import type { QuestionRecord } from "../core/models";
 import { queryQuestions, type ReviewFilter } from "../core/question-query";
@@ -228,6 +228,9 @@ export function renderDashboard(ctx: StudyPageContext, root: HTMLElement, overvi
     browse.disabled = empty;
     browse.addEventListener("click", () => ctx.startReview(ctx.plugin.index.registered.map(question => question.id), "browse"));
   }
+  if (!Platform.isMobile) {
+    actions.createEl("button", { text: "면접 연습" }).addEventListener("click", () => ctx.openInterview({ scope: "all" }));
+  }
   const saved = overview.resume;
   if (saved) {
     // 이어하기 sits with the start actions, not in a card of its own.
@@ -306,6 +309,12 @@ export function renderDashboard(ctx: StudyPageContext, root: HTMLElement, overvi
       memorize.addEventListener("click", () => {
         ctx.startReview(subjectQuestions(ctx, subject).map(question => question.id), "browse");
       });
+      if (!Platform.isMobile) {
+        card.createEl("button", { text: "면접 연습" }).addEventListener("click", event => {
+          event.stopPropagation();
+          ctx.openInterview({ scope: "subject", subject });
+        });
+      }
     }
   }
 }

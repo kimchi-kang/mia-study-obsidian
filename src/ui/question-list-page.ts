@@ -164,6 +164,7 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
   const resultActions = resultBar.createDiv({ cls: "mia-inline-actions" });
   const testResults = resultActions.createEl("button", { text: "검색 결과 시험" });
   const browseResults = resultActions.createEl("button", { text: "검색 결과 암기" });
+  const interviewResults = Platform.isMobile ? null : resultActions.createEl("button", { text: "현재 목록으로 면접 연습" });
   const list = root.createDiv({ cls: "mia-list" });
   const pagination = root.createDiv({ cls: "mia-pagination" });
   const renderChips = () => {
@@ -372,6 +373,12 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
     browseResults.disabled = questions.length === 0;
     testResults.onclick = () => ctx.startReview(questions.map((question) => question.id));
     browseResults.onclick = () => ctx.startReview(questions.map((question) => question.id), "browse");
+    if (interviewResults) {
+      interviewResults.disabled = questions.length === 0;
+      interviewResults.onclick = () => ctx.openInterview({
+        scope: "filtered", questionIds: questions.map(question => question.id),
+      });
+    }
     const pageCount = Math.max(1, Math.ceil(questions.length / QUESTION_PAGE_SIZE));
     state.page = Math.min(state.page, pageCount - 1);
     const visible = questions.slice(state.page * QUESTION_PAGE_SIZE, (state.page + 1) * QUESTION_PAGE_SIZE);

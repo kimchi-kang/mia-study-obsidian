@@ -56,6 +56,9 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
   store!: MiaDataStore;
   index!: QuestionIndex;
   fsrs!: FsrsService;
+  activeInterview: { close(): void } | null = null;
+  /** 면접을 시작한 학습 화면. 그 화면이 닫힐 때만 면접을 정리한다. */
+  activeInterviewOwner: object | null = null;
   private fsrsKey = "";
   studyUi!: StudyUiStore;
   portableSyncActive = false;
@@ -251,6 +254,9 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
 
   onunload(): void {
     this.unloadRequested = true;
+    this.activeInterview?.close();
+    this.activeInterview = null;
+    this.activeInterviewOwner = null;
     this.nightMode?.destroy();
     this.nightMode = null;
     this.startupDiagnostics?.record("unloaded");

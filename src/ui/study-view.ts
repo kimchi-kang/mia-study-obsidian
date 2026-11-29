@@ -31,6 +31,7 @@ import { renderQuestionHeading } from "./question-row";
 import { activeTabIndex, animateProgressFill, bindDetailsReveal, fadeInRouteContent, NavGlideScheduler, routeDirection, staggerRouteItems, studyCardDirection } from "./nav-glide";
 import { requestPluginUpdate } from "./plugin-update";
 import type { StudyPageContext } from "./study-page-context";
+import { openInterviewSetup } from "./interview-overlay";
 
 export const MIA_VIEW_TYPE = "mia-study-view";
 
@@ -193,6 +194,8 @@ export class MiaStudyView extends ItemView {
 
   async onClose(): Promise<void> {
     if (this.closed) return;
+    // 이 화면에서 시작한 면접만 정리한다 (다른 창의 학습 탭을 닫아도 진행 중인 면접은 유지).
+    if (this.plugin.activeInterviewOwner === this) this.plugin.activeInterview?.close();
     this.flushReadingPosition();
     if (this.undoFeedbackTimer !== null) window.clearTimeout(this.undoFeedbackTimer);
     this.closed = true;
@@ -858,12 +861,16 @@ export class MiaStudyView extends ItemView {
     return {
       get app() { return view.app; },
       get plugin() { return view.plugin; },
+      get doc() { return view.contentEl.ownerDocument; },
       get component() { return view.renderComponent ?? view; },
       get renders() { return view.readingRenders; },
       startReview: (questionIds, mode) => view.startReview(questionIds, mode),
       // The target and radar buttons explicitly request an ordered, early
       // recall test. Its grades still follow the ordinary FSRS save path.
       startFocusedReview: (questionIds) => view.startReview(questionIds, "recall", true),
+      openInterview: entry => {
+        if (!view.closed) openInterviewSetup(view.pages, entry, view);
+      },
       resumeStudy: () => view.resumeStudy(),
       navigate: (route) => view.navigate(route),
       showDashboard: () => view.showDashboard(),

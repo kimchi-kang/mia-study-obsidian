@@ -4,6 +4,7 @@ import { SwipeSensitivity } from "../core/study-swipe";
 import { MiaSessionMode, ReviewCheckpoint, parseReviewCheckpoint } from "../core/navigation";
 import type { StudyGrade } from "../core/fsrs-service";
 import { parseSubjectExportOptions, type SubjectExportOptions } from "../core/export-priority";
+import { parseInterviewPreferences, type InterviewPreferences } from "../core/interview-queue";
 
 export interface StudySessionSummary {
   startedAt: number;
@@ -130,6 +131,7 @@ export class StudyUiStore {
   private writes: Promise<void> = Promise.resolve();
   private readonly preferenceKey: string;
   private readonly exportPreferenceKey: string;
+  private readonly interviewPreferenceKey: string;
   private readonly nightPreferenceKey: string;
   private readonly sharedWrites: ResumeWrites;
 
@@ -141,6 +143,7 @@ export class StudyUiStore {
     this.adapter = options.adapter ?? app.vault.adapter;
     this.preferenceKey = `mia-study:appearance:${localPath}`;
     this.exportPreferenceKey = `mia-study:subject-export:${localPath}`;
+    this.interviewPreferenceKey = `mia-study:interview:${localPath}`;
     this.nightPreferenceKey = `mia-study:night:${localPath}`;
     this.resumeKey = `mia-study:resume-checkpoint:${localPath}`;
     this.currentAppearance = parseStudyAppearance(app.loadLocalStorage(this.preferenceKey));
@@ -152,6 +155,10 @@ export class StudyUiStore {
   get appearance(): StudyAppearance { return { ...this.currentAppearance }; }
   get exportOptions(): SubjectExportOptions {
     return parseSubjectExportOptions(this.app.loadLocalStorage(this.exportPreferenceKey));
+  }
+  get interviewPreferences(): InterviewPreferences {
+    try { return parseInterviewPreferences(this.app.loadLocalStorage(this.interviewPreferenceKey)); }
+    catch { return parseInterviewPreferences(undefined); }
   }
   get night(): NightPreference {
     // 기기 저장소를 읽지 못해도 플러그인 시작을 막지 않고 기본값(야간 꺼짐)을 쓴다.
@@ -253,5 +260,9 @@ export class StudyUiStore {
 
   saveExportOptions(options: SubjectExportOptions): void {
     this.app.saveLocalStorage(this.exportPreferenceKey, options);
+  }
+
+  saveInterviewPreferences(preferences: InterviewPreferences): void {
+    this.app.saveLocalStorage(this.interviewPreferenceKey, parseInterviewPreferences(preferences));
   }
 }
