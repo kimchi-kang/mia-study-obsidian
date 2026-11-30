@@ -21,6 +21,11 @@ export interface QuestionRowOptions {
   showWeakness?: boolean;
 }
 
+/** 제목과 본문 비교용: Markdown 기호·공백을 걷어낸 글자만 남긴다. */
+function comparableText(text: string): string {
+  return text.replace(/[\s*_`~#>\[\]]/g, "").toLowerCase();
+}
+
 /** One-word review state shown as a coloured dot, so a row can be scanned without opening it. */
 function reviewState(ctx: StudyPageContext, question: RegisteredQuestion): { label: string; tone: string } {
   const review = ctx.plugin.store.getReview(question.id);
@@ -69,8 +74,12 @@ export function renderQuestionRow(ctx: StudyPageContext, parent: HTMLElement, qu
     const label = `${LEECH_LAPSES}번 이상 잊은 문제 (잊은 횟수 ${review.card.lapses}회)`;
     heading.createSpan({ text: "자주 틀림", cls: "mia-leech", attr: { title: label, "aria-label": label } });
   }
-  const prompt = body.createDiv({ cls: "mia-row-prompt mia-markdown" });
-  ctx.renders.push(MarkdownRenderer.render(ctx.app, withoutSourceAttribution(question.questionMarkdown), prompt, question.filePath, component));
+  const promptMarkdown = withoutSourceAttribution(question.questionMarkdown);
+  // 질문 본문이 제목과 같은 글이면 같은 줄이 두 번 보이므로 본문은 생략한다.
+  if (comparableText(promptMarkdown) !== comparableText(question.heading)) {
+    const prompt = body.createDiv({ cls: "mia-row-prompt mia-markdown" });
+    ctx.renders.push(MarkdownRenderer.render(ctx.app, promptMarkdown, prompt, question.filePath, component));
+  }
   const meta = body.createEl("small");
   // 상태 점의 색만으로는 적색 야간 모드·색약 환경에서 구분이 어려워 같은 상태를 글자로도 붙인다.
   meta.createSpan({ text: state.label, cls: "mia-row-tag" }).dataset.tone = state.tone;
