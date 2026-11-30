@@ -1,5 +1,5 @@
 import { App, Modal, Notice } from "obsidian";
-import { parseSubjectExportOptions, type SubjectExportOptions } from "../core/export-priority";
+import { parseSubjectExportFormat, parseSubjectExportOptions, type SubjectExportFormat, type SubjectExportOptions } from "../core/export-priority";
 import type { StudyUiStore } from "../services/study-ui-store";
 import { errorMessage } from "./error-message";
 
@@ -7,24 +7,51 @@ export interface ExportSubjectOption { name: string; count: number; weakCount: n
 import type { ExportReceipt } from "../services/export-file";
 export type { ExportReceipt };
 
+const formatNames = { docx: "Word", pdf: "PDF" } as const;
+const formatDescriptions = { docx: "Word(.docx)", pdf: "PDF (인쇄용)" } as const;
+type ExportAction = (subject: string, options: SubjectExportOptions, format: SubjectExportFormat) => Promise<ExportReceipt>;
+type WordExportAction = (subject: string, options: SubjectExportOptions) => Promise<ExportReceipt>;
+type ExportPreferences = Pick<StudyUiStore, "exportOptions" | "saveExportOptions" | "exportFormat" | "saveExportFormat">;
+
 export class SubjectExportModal extends Modal {
   private busy = false;
   private closed = false;
+  private readonly exportSubject: ExportAction;
+  private readonly studyUi: ExportPreferences;
+  private readonly destination: string;
+  private readonly formats: readonly SubjectExportFormat[];
+
   constructor(app: App, private readonly subjects: readonly ExportSubjectOption[],
-    private readonly exportSubject: (subject: string, options: SubjectExportOptions) => Promise<ExportReceipt>,
-    private readonly studyUi: Pick<StudyUiStore, "exportOptions" | "saveExportOptions">,
-    private readonly destination = "보관함의 MIA 출력 폴더") {
+    ...configuration: [exportSubject: WordExportAction, studyUi: ExportPreferences, destination?: string]
+      | [exportSubject: ExportAction, studyUi: ExportPreferences, destination: string, formats: readonly SubjectExportFormat[]]) {
     super(app);
+    this.studyUi = configuration[1];
+    this.destination = configuration[2] ?? "보관함의 MIA 출력 폴더";
+    if (configuration.length === 4) {
+      this.exportSubject = configuration[0];
+      this.formats = configuration[3];
+    } else {
+      const [exportWord] = configuration;
+      this.exportSubject = (subject, options) => exportWord(subject, options);
+      this.formats = ["docx"];
+    }
     this.setTitle("어떤 과목을 출력할까요?");
   }
   onOpen(): void {
     this.modalEl.addClass("mia-export-modal");
     this.closed = false;
     let options = this.studyUi.exportOptions;
-    this.contentEl.createEl("p", { text: `과목을 누르면 질문과 답변을 Word(.docx) 정리본으로 만듭니다. 저장 위치: ${this.destination}` });
+    const savedFormat = this.studyUi.exportFormat;
+    let format = this.formats.includes(savedFormat) ? savedFormat : this.formats[0] ?? "docx";
+    const description = this.contentEl.createEl("p");
+    const refreshDescription = () => description.setText(`과목을 누르면 질문과 답변을 ${formatDescriptions[format]} 정리본으로 만듭니다. 저장 위치: ${this.destination}`);
+    refreshDescription();
     this.contentEl.createEl("p", { text: "수식은 원문 표기로 저장합니다. 이미지 누락 등 확인할 항목은 완료 후 안내합니다.", cls: "mia-muted" });
     if (!this.subjects.length) this.contentEl.createEl("p", { text: "등록된 질문이 없습니다. 먼저 과목과 질문을 추가해 주세요." });
     const controls = this.contentEl.createDiv({ cls: "mia-export-options" });
+    const formatDropdown = this.formats.length > 1
+      ? exportDropdown(controls, "형식", this.formats.map((choice) => [choice, choice === "pdf" ? formatDescriptions.pdf : formatNames.docx]), format)
+      : undefined;
     const scope = exportDropdown(controls, "출력 범위", [["all", "전체 질문"], ["weak", "부족한 문제만"]], options.scope);
     const order = exportDropdown(controls, "순서", [["note", "노트 순서"], ["weak", "부족한 순서"]], options.order);
     const list = this.contentEl.createDiv({ cls: "mia-export-subjects" });
@@ -35,14 +62,16 @@ export class SubjectExportModal extends Modal {
       const button = list.createEl("button", { attr: { type: "button" } });
       button.addEventListener("click", async () => {
         if (this.busy || !count(subject)) return;
+        const outputFormat = format;
+        const name = formatNames[outputFormat];
         this.busy = true;
         refreshButtons();
-        status.empty(); status.createEl("p", { text: `${subject.name} Word 정리본을 만드는 중입니다…` });
+        status.empty(); status.createEl("p", { text: `${subject.name} ${name} 정리본을 만드는 중입니다…` });
         try {
-          const result = await this.exportSubject(subject.name, options);
-          if (this.closed) { new Notice(`Word 정리본 저장 완료: ${result.path}${result.warnings.length ? ` · 확인할 항목 ${result.warnings.length}개` : ""}`); return; }
+          const result = await this.exportSubject(subject.name, options, outputFormat);
+          if (this.closed) { new Notice(`${name} 정리본 저장 완료: ${result.path}${result.warnings.length ? ` · 확인할 항목 ${result.warnings.length}개` : ""}`); return; }
           status.empty();
-          status.createEl("p", { text: `${result.count}문제 저장 완료: ${result.path}` });
+          status.createEl("p", { text: `${outputFormat === "pdf" ? "PDF " : ""}${result.count}문제 저장 완료: ${result.path}` });
           for (const warning of result.warnings) status.createEl("p", { text: warning, cls: "mia-muted" });
           const actions = status.createDiv({ cls: "mia-inline-actions" });
           actions.createEl("button", { text: "파일 열기", attr: { type: "button" } }).addEventListener("click", () => {
@@ -53,8 +82,11 @@ export class SubjectExportModal extends Modal {
             catch (error) { new Notice(`저장 폴더 열기 실패: ${errorMessage(error)}`); }
           });
         } catch (error) {
-          new Notice(`Word 출력 실패: ${errorMessage(error)}`);
-          if (!this.closed) { status.empty(); status.createEl("p", { text: "저장하지 못했습니다. 다시 시도해 주세요." }); }
+          new Notice(`${name} 출력 실패: ${errorMessage(error)}`);
+          if (!this.closed) {
+            status.empty();
+            status.createEl("p", { text: outputFormat === "pdf" ? "PDF를 저장하지 못했습니다. 다시 시도해 주세요." : "저장하지 못했습니다. 다시 시도해 주세요." });
+          }
         } finally {
           this.busy = false;
           if (!this.closed) refreshButtons();
@@ -64,6 +96,7 @@ export class SubjectExportModal extends Modal {
     });
     const refreshButtons = () => {
       scope.disabled = order.disabled = this.busy;
+      if (formatDropdown) formatDropdown.disabled = this.busy;
       for (const { button, subject } of buttons) {
         button.setText(`${subject.name} · ${count(subject)}문제`);
         button.disabled = this.busy || count(subject) === 0;
@@ -85,6 +118,13 @@ export class SubjectExportModal extends Modal {
     };
     scope.addEventListener("change", saveSelection);
     order.addEventListener("change", saveSelection);
+    formatDropdown?.addEventListener("change", () => {
+      if (this.busy) return;
+      format = parseSubjectExportFormat(formatDropdown.value);
+      refreshDescription();
+      try { this.studyUi.saveExportFormat(format); }
+      catch (error) { new Notice(`출력 형식 저장 실패: ${errorMessage(error)}`); }
+    });
     refreshScope();
   }
   onClose(): void { this.closed = true; this.contentEl.empty(); }

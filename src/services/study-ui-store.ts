@@ -3,7 +3,7 @@ import type { App, DataAdapter } from "obsidian";
 import { SwipeSensitivity } from "../core/study-swipe";
 import { MiaSessionMode, ReviewCheckpoint, parseReviewCheckpoint } from "../core/navigation";
 import type { StudyGrade } from "../core/fsrs-service";
-import { parseSubjectExportOptions, type SubjectExportOptions } from "../core/export-priority";
+import { parseSubjectExportFormat, parseSubjectExportOptions, type SubjectExportFormat, type SubjectExportOptions } from "../core/export-priority";
 import { parseInterviewPreferences, type InterviewPreferences } from "../core/interview-queue";
 
 export interface StudySessionSummary {
@@ -131,6 +131,7 @@ export class StudyUiStore {
   private writes: Promise<void> = Promise.resolve();
   private readonly preferenceKey: string;
   private readonly exportPreferenceKey: string;
+  private readonly exportFormatKey: string;
   private readonly interviewPreferenceKey: string;
   private readonly nightPreferenceKey: string;
   private readonly sharedWrites: ResumeWrites;
@@ -143,6 +144,7 @@ export class StudyUiStore {
     this.adapter = options.adapter ?? app.vault.adapter;
     this.preferenceKey = `mia-study:appearance:${localPath}`;
     this.exportPreferenceKey = `mia-study:subject-export:${localPath}`;
+    this.exportFormatKey = `mia-study:subject-export-format:${localPath}`;
     this.interviewPreferenceKey = `mia-study:interview:${localPath}`;
     this.nightPreferenceKey = `mia-study:night:${localPath}`;
     this.resumeKey = `mia-study:resume-checkpoint:${localPath}`;
@@ -155,6 +157,9 @@ export class StudyUiStore {
   get appearance(): StudyAppearance { return { ...this.currentAppearance }; }
   get exportOptions(): SubjectExportOptions {
     return parseSubjectExportOptions(this.app.loadLocalStorage(this.exportPreferenceKey));
+  }
+  get exportFormat(): SubjectExportFormat {
+    return parseSubjectExportFormat(this.app.loadLocalStorage(this.exportFormatKey));
   }
   get interviewPreferences(): InterviewPreferences {
     try { return parseInterviewPreferences(this.app.loadLocalStorage(this.interviewPreferenceKey)); }
@@ -260,6 +265,10 @@ export class StudyUiStore {
 
   saveExportOptions(options: SubjectExportOptions): void {
     this.app.saveLocalStorage(this.exportPreferenceKey, options);
+  }
+
+  saveExportFormat(format: SubjectExportFormat): void {
+    this.app.saveLocalStorage(this.exportFormatKey, format);
   }
 
   saveInterviewPreferences(preferences: InterviewPreferences): void {

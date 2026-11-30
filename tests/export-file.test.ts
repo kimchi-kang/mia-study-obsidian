@@ -24,4 +24,16 @@ describe("desktop export file storage", () => {
     await expect(writeExportFile(join(folder, "missing"), "수학.docx", data)).rejects.toMatchObject({ code: "ENOENT" });
     await expect(writeExportFile(folder, "../escape.docx", data)).rejects.toThrow("잘못된 출력 파일 이름");
   });
+  it("saves PDFs with their own suffixes and keeps existing PDF and Word files", async () => {
+    const folder = await directory();
+    const title = "지리학.인쇄";
+    await writeFile(join(folder, `${title}.docx`), "Word");
+    await writeFile(join(folder, `${title}.pdf`), "existing PDF");
+    const data = new TextEncoder().encode("%PDF-1.4 example").buffer;
+    const paths = await Promise.all([writeExportFile(folder, `${title}.pdf`, data), writeExportFile(folder, `${title}.pdf`, data)]);
+    expect(new Set(paths)).toEqual(new Set([join(folder, `${title} 2.pdf`), join(folder, `${title} 3.pdf`)]));
+    expect(await readFile(join(folder, `${title}.docx`), "utf8")).toBe("Word");
+    expect(await readFile(join(folder, `${title}.pdf`), "utf8")).toBe("existing PDF");
+    for (const path of paths) expect(await readFile(path, "utf8")).toBe("%PDF-1.4 example");
+  });
 });

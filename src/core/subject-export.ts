@@ -16,13 +16,13 @@ export interface ExportImage {
 }
 export type ExportImageReader = (target: string, sourcePath: string) => Promise<ExportImage | null>;
 export interface SubjectExportResult { data: ArrayBuffer; count: number; warnings: string[] }
-interface SubjectExportPresentation {
+export interface SubjectExportPresentation {
   titleSuffix: string;
   summary: string;
   statusLines: readonly string[];
 }
 
-// Strip only standalone management lines, never occurrences inside prose or code.
+// 독립된 관리 줄만 제거하고 본문과 코드 안의 표기는 유지한다.
 export function cleanExportMarkdown(markdown: string): string {
   const lines = markdown.replaceAll("\r\n", "\n").split("\n");
   const fenced = fencedCodeLines(lines);
@@ -38,7 +38,7 @@ export function cleanExportMarkdown(markdown: string): string {
   }).join("\n").trim();
 }
 
-function parser() {
+export function parser() {
   const md = new MarkdownIt({ html: false, breaks: true });
   md.inline.ruler.before("escape", "mia_math", (state, silent) => {
     const rest = state.src.slice(state.pos);
@@ -49,7 +49,7 @@ function parser() {
     let end = state.src.indexOf(closing, start);
     if (opening === "$") {
       if (/\s/u.test(state.src.charAt(start))) return false;
-      // A backslash escapes the next character, including another backslash.
+      // 역슬래시 다음 문자는 역슬래시 자체를 포함해 이스케이프된다.
       end = start;
       while (end < state.posMax && state.src[end] !== "$") end += state.src[end] === "\\" ? 2 : 1;
       if (end === start || end >= state.posMax || /\s/u.test(state.src.charAt(end - 1))

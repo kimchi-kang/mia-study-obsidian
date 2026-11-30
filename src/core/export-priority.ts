@@ -4,6 +4,12 @@ import { DEFAULT_SETTINGS, type QuestionRecord, type QuestionReviewState } from 
 import { hasWeakRating } from "./question-query";
 import { isLeech } from "./study-automation";
 
+export type SubjectExportFormat = "docx" | "pdf";
+
+export function parseSubjectExportFormat(value: unknown): SubjectExportFormat {
+  return value === "pdf" ? "pdf" : "docx";
+}
+
 export interface SubjectExportOptions {
   scope: "all" | "weak";
   order: "note" | "weak";

@@ -3,7 +3,7 @@ import type { ExportImage } from "./core/subject-export";
 import { StartupDiagnostics } from "./services/startup-diagnostics";
 import type { ExportReceipt } from "./services/export-file";
 import { SubjectExportModal } from "./ui/subject-export-modal";
-import { isWeakForExport, type SubjectExportOptions } from "./core/export-priority";
+import { isWeakForExport, parseSubjectExportOptions, type SubjectExportFormat } from "./core/export-priority";
 import { FsrsService, StudyGrade } from "./core/fsrs-service";
 import { StudyUiStore } from "./services/study-ui-store";
 import { QuestionPreviewModal } from "./ui/question-preview-modal";
@@ -21,7 +21,7 @@ import type { MiaHost } from "./services/mia-host";
 import { QuestionOperations } from "./services/question-operations";
 import { SubjectNotes } from "./services/subject-notes";
 import { SubjectOperations } from "./services/subject-operations";
-import { exportSubjectWord, readExportImage } from "./services/subject-word-export";
+import { exportSubjectPdf, exportSubjectWord, readExportImage } from "./services/subject-word-export";
 import { VerifiedPluginStorage, type PluginDataStorage } from "./services/verified-plugin-storage";
 import { PORTABLE_RESUME_PATH, PORTABLE_SYNC_INCOMPLETE_WARNING, type PortableStudyStorage, portableSyncPartiallyArrived, preparePortableStudyStorage, selectPortableStudyStorage } from "./services/portable-study-storage";
 import { QuestionIndex } from "./services/question-index";
@@ -152,7 +152,7 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
       new Notice(this.startupDiagnostics?.summary() ?? "시작 기록이 없습니다.", 12000);
     } });
     this.addCommand({ id: "toggle-night-mode", name: "적색 야간 모드 전환", callback: () => { this.updateNightMode({ nightMode: !this.studyUi.night.nightMode }); } });
-    this.addCommand({ id: "export-subject-word", name: "과목 질문 답변 Word로 출력", callback: () => this.openSubjectExport() });
+    this.addCommand({ id: "export-subject-word", name: "과목 질문 답변 Word·PDF로 출력", callback: () => this.openSubjectExport() });
     this.addCommand({ id: "add-managed-subject", name: "GUI로 과목 추가", callback: () => this.openSubjectEditor() });
     this.addCommand({ id: "add-managed-question", name: "GUI로 질문 추가", callback: () => openEditorWithNotice("질문 추가", () => this.openManagedQuestionEditor()) });
     this.addCommand({ id: "add-managed-keyword", name: "GUI로 키워드 추가", callback: () => this.openKeywordEditor() });
@@ -367,8 +367,8 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
         counts.set(subject.name, subject);
       }
       const subjects = [...counts.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
-      return new SubjectExportModal(this.app, subjects, (subject, options) => this.exportSubject(subject, options), this.studyUi,
-        Platform.isDesktopApp ? "다운로드 폴더" : "보관함의 MIA 출력 폴더");
+      return new SubjectExportModal(this.app, subjects, (subject, options, format) => this.exportSubject(subject, options, format), this.studyUi,
+        Platform.isDesktopApp ? "다운로드 폴더" : "보관함의 MIA 출력 폴더", Platform.isDesktopApp ? ["docx", "pdf"] : ["docx"]);
     });
   }
 
@@ -611,7 +611,9 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
 
   // Routes to the vault services. Kept as plugin methods so modal callbacks
   // and the file-safety regression tests address one stable surface.
-  private exportSubject(subject: string, options?: SubjectExportOptions): Promise<ExportReceipt> { return exportSubjectWord(this, subject, options); }
+  private exportSubject(subject: string, options = parseSubjectExportOptions(undefined), format: SubjectExportFormat = "docx"): Promise<ExportReceipt> {
+    return format === "pdf" ? exportSubjectPdf(this, subject, options) : exportSubjectWord(this, subject, options);
+  }
   private readExportImage(target: string, source: string): Promise<ExportImage | null> { return readExportImage(this.app, target, source); }
   private writeMetadata(question: QuestionRecord, metadata: QuestionMetadataInput): Promise<void> { return this.questions.writeMetadata(question, metadata); }
   private createSubject(value: string): Promise<void> { return this.subjects.create(value); }

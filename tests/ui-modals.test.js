@@ -334,6 +334,47 @@ describe("subject export chooser", () => {
     expect(modal.contentEl.find(hint)).toBeUndefined();
     expect(modal.contentEl.find("지리학 · 2문제").disabled).toBe(false);
   });
+
+  it("persists the selected desktop format separately and exports with the selected format", async () => {
+    const { SubjectExportModal } = await import("../src/ui/subject-export-modal");
+    const { app, local, store, key } = exportPreferences();
+    const subjects = [{ name: "지리학", count: 2, weakCount: 0 }];
+    let finish;
+    const save = vi.fn(() => new Promise(resolve => { finish = resolve; }));
+    const desktop = () => new SubjectExportModal(app, subjects, save, store, "다운로드 폴더", ["docx", "pdf"]);
+    const modal = desktop();
+    modal.onOpen();
+    const [format, scope, order] = modal.contentEl.querySelectorAll("select");
+    expect([format.value, scope.value, order.value]).toEqual(["docx", "all", "note"]);
+    format.value = "pdf";
+    format.handlers.get("change")();
+    expect(local.get("mia-study:subject-export-format:vault/ui-state.json")).toBe("pdf");
+    expect(local.has(key)).toBe(false);
+    expect(app.vault.adapter.write).not.toHaveBeenCalled();
+    const pending = modal.contentEl.find("지리학 · 2문제").handlers.get("click")();
+    expect(format.disabled).toBe(true);
+    expect(modal.contentEl.find("지리학 PDF 정리본을 만드는 중입니다…")).toBeDefined();
+    expect(save).toHaveBeenCalledExactlyOnceWith("지리학", { scope: "all", order: "note" }, "pdf");
+    finish({ path: "/example/지리학.pdf", count: 2, warnings: [] });
+    await pending;
+    expect(modal.contentEl.find("PDF 2문제 저장 완료: /example/지리학.pdf")).toBeDefined();
+    const reopened = desktop();
+    reopened.onOpen();
+    expect(reopened.contentEl.querySelectorAll("select")[0].value).toBe("pdf");
+  });
+
+  it("hides format selection on mobile even when PDF was previously saved", async () => {
+    const { SubjectExportModal } = await import("../src/ui/subject-export-modal");
+    const { app, store } = exportPreferences();
+    store.saveExportFormat("pdf");
+    const save = vi.fn().mockResolvedValue({ path: "MIA 출력/지리학.docx", count: 2, warnings: [] });
+    const modal = new SubjectExportModal(app, [{ name: "지리학", count: 2, weakCount: 0 }], save, store, "보관함의 MIA 출력 폴더", ["docx"]);
+    modal.onOpen();
+    expect(modal.contentEl.querySelectorAll("select").map(select => select.value)).toEqual(["all", "note"]);
+    await modal.contentEl.find("지리학 · 2문제").handlers.get("click")();
+    expect(save).toHaveBeenCalledExactlyOnceWith("지리학", { scope: "all", order: "note" }, "docx");
+    expect(store.exportFormat).toBe("pdf");
+  });
 });
 
 function exportPreferences() {

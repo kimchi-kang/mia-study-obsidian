@@ -1,34 +1,42 @@
 import { Platform, TFile } from "obsidian";
 import type { App } from "obsidian";
-import { parseSubjectExportOptions, prepareSubjectExport, type SubjectExportOptions } from "../core/export-priority";
+import { parseSubjectExportOptions, prepareSubjectExport, type SubjectExportFormat, type SubjectExportOptions } from "../core/export-priority";
 import type { FsrsService } from "../core/fsrs-service";
-import type { ExportImage } from "../core/subject-export";
-import { downloadsDirectory, openExportFile, revealExportFile, writeExportFile, type ExportReceipt } from "./export-file";
+import type { ExportImage, ExportImageReader, SubjectExportResult } from "../core/subject-export";
+import { downloadsDirectory, openExportFile, printHtmlToPdf, revealExportFile, writeExportFile, type ExportReceipt } from "./export-file";
 import type { MiaHost } from "./mia-host";
 import { ensureFolder } from "./vault-files";
 
-/** Writes a subject's questions and answers to a .docx: Downloads on desktop, a vault folder on mobile. */
-export async function exportSubjectWord(
-  host: MiaHost & { fsrs: FsrsService },
-  subject: string,
-  options = parseSubjectExportOptions(undefined),
-): Promise<ExportReceipt> {
-  const { app } = host;
+type SubjectExportHost = MiaHost & { fsrs: FsrsService };
+
+async function prepareExport(host: SubjectExportHost, subject: string, options: SubjectExportOptions) {
   await host.index.rebuild();
   const now = new Date();
   const questions = host.index.registered;
   const prepared = options.scope === "weak" || options.order === "weak"
     ? prepareSubjectExport(questions.filter((question) => question.subject === subject), host.store.reviews, host.fsrs, options, now, host.fsrs.targetRetention)
     : undefined;
+  const readImage: ExportImageReader = (target, source) => readExportImage(host.app, target, source);
+  return { questions: prepared?.questions ?? questions, presentation: prepared?.presentation, readImage, preparedAt: prepared ? now : undefined };
+}
+
+async function saveDesktopExport(filename: string, { data, count, warnings }: SubjectExportResult): Promise<ExportReceipt> {
+  const path = await writeExportFile(downloadsDirectory(), filename, data);
+  return { path, count, warnings, openFile: () => openExportFile(path), revealFile: () => revealExportFile(path) };
+}
+
+/** 데스크톱은 다운로드 폴더, 모바일은 보관함에 Word 파일을 저장한다. */
+export async function exportSubjectWord(
+  host: SubjectExportHost,
+  subject: string,
+  options = parseSubjectExportOptions(undefined),
+): Promise<ExportReceipt> {
+  const { app } = host;
+  const { questions, presentation, readImage, preparedAt } = await prepareExport(host, subject, options);
   const { exportSubjectDocx } = await import("../core/subject-export");
-  const result = await exportSubjectDocx(subject, prepared?.questions ?? questions,
-    (target, source) => readExportImage(app, target, source), prepared?.presentation);
-  const filename = subjectExportFilename(subject, options, prepared ? now : new Date());
-  if (Platform.isDesktopApp) {
-    const path = await writeExportFile(downloadsDirectory(), filename, result.data);
-    return { path, count: result.count, warnings: result.warnings,
-      openFile: () => openExportFile(path), revealFile: () => revealExportFile(path) };
-  }
+  const result = await exportSubjectDocx(subject, questions, readImage, presentation);
+  const filename = subjectExportFilename(subject, options, preparedAt ?? new Date());
+  if (Platform.isDesktopApp) return saveDesktopExport(filename, result);
   const folder = "MIA 출력";
   await ensureFolder(app, folder);
   const stem = `${folder}/${filename.slice(0, -5)}`;
@@ -38,12 +46,22 @@ export async function exportSubjectWord(
   return { path, count: result.count, warnings: result.warnings };
 }
 
-export function subjectExportFilename(subject: string, options: SubjectExportOptions, now: Date): string {
+export async function exportSubjectPdf(host: SubjectExportHost, subject: string, options: SubjectExportOptions): Promise<ExportReceipt> {
+  if (!Platform.isDesktopApp) throw new Error("PDF 출력은 데스크톱 앱에서만 할 수 있습니다.");
+  const { questions, presentation, readImage, preparedAt } = await prepareExport(host, subject, options);
+  const { exportSubjectHtml } = await import("../core/subject-export-html");
+  const { html, count, warnings } = await exportSubjectHtml(subject, questions, readImage, presentation);
+  const data = await printHtmlToPdf(html);
+  const filename = subjectExportFilename(subject, options, preparedAt ?? new Date(), "pdf");
+  return saveDesktopExport(filename, { data, count, warnings });
+}
+
+export function subjectExportFilename(subject: string, options: SubjectExportOptions, now: Date, format: SubjectExportFormat = "docx"): string {
   const safeSubject = subject.replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/gu, "_");
   const stamp = now.toISOString().replace(/[:.]/gu, "-");
   const scope = options.scope === "weak" ? " 부족한 문제" : "";
   const order = options.order === "weak" ? " 부족한 순" : "";
-  return `${safeSubject} 질문 답변${scope}${order} ${stamp}.docx`;
+  return `${safeSubject} 질문 답변${scope}${order} ${stamp}.${format}`;
 }
 
 export async function readExportImage(app: App, target: string, source: string): Promise<ExportImage | null> {
