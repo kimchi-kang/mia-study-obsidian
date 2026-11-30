@@ -21,9 +21,17 @@ export interface QuestionRowOptions {
   showWeakness?: boolean;
 }
 
-/** 제목과 본문 비교용: Markdown 기호·공백을 걷어낸 글자만 남긴다. */
+/** 제목과 본문 비교용: Markdown 기호·꼬리질문 표시(↳)·공백을 걷어낸 글자만 남긴다. */
 function comparableText(text: string): string {
-  return text.replace(/[\s*_`~#>\[\]]/g, "").toLowerCase();
+  return text.replace(/[\s*_`~#>\[\]↳]/g, "").toLowerCase();
+}
+
+/** 본문 첫 줄이 제목과 같으면 그 줄을 뺀다(제목이 두 번 보이지 않게). 나머지 줄(앞 질문·같은 답변 메모 등)은 그대로 둔다. */
+function withoutHeadingLine(markdown: string, heading: string): string {
+  const lines = markdown.split("\n");
+  const first = lines.findIndex((line) => line.trim() !== "");
+  if (first < 0 || comparableText(lines[first] ?? "") !== comparableText(heading)) return markdown;
+  return lines.slice(first + 1).join("\n");
 }
 
 /** One-word review state shown as a coloured dot, so a row can be scanned without opening it. */
@@ -74,9 +82,9 @@ export function renderQuestionRow(ctx: StudyPageContext, parent: HTMLElement, qu
     const label = `${LEECH_LAPSES}번 이상 잊은 문제 (잊은 횟수 ${review.card.lapses}회)`;
     heading.createSpan({ text: "자주 틀림", cls: "mia-leech", attr: { title: label, "aria-label": label } });
   }
-  const promptMarkdown = withoutSourceAttribution(question.questionMarkdown);
-  // 질문 본문이 제목과 같은 글이면 같은 줄이 두 번 보이므로 본문은 생략한다.
-  if (comparableText(promptMarkdown) !== comparableText(question.heading)) {
+  const promptMarkdown = withoutHeadingLine(withoutSourceAttribution(question.questionMarkdown), question.heading);
+  // 질문 본문 첫 줄이 제목과 같은 글이면 그 줄은 빼고, 남는 내용이 있을 때만 본문을 그린다.
+  if (promptMarkdown.trim()) {
     const prompt = body.createDiv({ cls: "mia-row-prompt mia-markdown" });
     ctx.renders.push(MarkdownRenderer.render(ctx.app, promptMarkdown, prompt, question.filePath, component));
   }

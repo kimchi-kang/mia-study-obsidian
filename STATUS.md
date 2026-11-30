@@ -1,6 +1,8 @@
 # MIA Study 현재 작업·검증·배포 상태
 
-2026-11-30 KST. **현재 정식 배포는 1.10.4**입니다. question-row: 문제 목록 행에서 withoutSourceAttribution(questionMarkdown)과 heading을 comparableText(공백·Markdown 기호 제거, 소문자)로 비교해 같으면 .mia-row-prompt를 만들지 않음(제목·본문 중복 표시 제거). 저장 형식·FSRS 불변. verify:full 2,258 통과(실패·생략 0). 실제 Obsidian 미확인.
+2026-11-30 KST. **현재 정식 배포는 1.10.5**입니다. question-row: 1.10.4의 본문 전체 비교를 withoutHeadingLine(첫 비어 있지 않은 줄만 heading과 비교해 같으면 그 줄 제거, 남은 줄이 있으면 본문 렌더)으로 바꿈. comparableText가 꼬리질문 표시 ↳도 무시. 본문에 (앞 질문·같은 답변) 메모 줄이 붙은 문제은행에서 1.10.4가 중복을 못 지우던 문제. verify:full 2,258 통과(실패·생략 0). 실제 Obsidian 미확인.
+
+2026-11-30 KST. **당시 정식 배포 1.10.4**입니다. question-row: 문제 목록 행에서 withoutSourceAttribution(questionMarkdown)과 heading을 comparableText(공백·Markdown 기호 제거, 소문자)로 비교해 같으면 .mia-row-prompt를 만들지 않음(제목·본문 중복 표시 제거). 저장 형식·FSRS 불변. verify:full 2,258 통과(실패·생략 0). 실제 Obsidian 미확인.
 
 2026-11-30 KST. **당시 정식 배포 1.10.3**입니다. docs/PROJECT-UX-AND-FEATURE-PROPOSAL.md 빠른 수정 묶음(Codex 분업, 합격 테스트 13/13). keywords-page: 연결 문제 버튼을 details toggle 첫 펼침 때 생성. question-detail-view: hooks.openRelated가 있으면 .mia-detail-related-row를 button으로(목록 패널은 현재 필터 결과에 있으면 선택, 없으면 상세 창; 상세 창은 닫고 대상 상세 열기, 실패 시 Notice). study-view renderBlockedSelection: 「기한·상한 무시하고 지금 시험 보기」(startReview(ids,"recall",true), mod-cta)+「암기 모드로 보기」 한 줄. ManagedQuestionModal 10번째 인자 onEditConnections: 수정 모드에 "연결된 꼬리질문 N개"·「연결 편집…」, 입력 변경(연결된 의미칸 포함) 있으면 안내만. progress-pages 과목 카드 면접 연습을 .mia-inline-actions 안으로, 복구 창 버튼 줄. 모달: 키워드 닫기 mod-cta 제거, 목표일 저장 mod-cta(+:not(.mod-cta) 글자색), 면접 enter-review mod-cta·confirm-discard mod-warning(오버레이 전용 색 규칙), Word 출력 완료 버튼 줄. CSS 6절 .mia-related-open box-shadow none·.mia-related-item 둥근 모서리, 8절 휴대폰 h2 padding-right 56px 제거 후 ::before float 52px×1em(첫 줄만 편집 버튼 자리). 테스트: study-layout-render 과목 카드 actions 기대값에 "면접 연습" 추가(설계상 불가피), slim-layout-render에 상세 창 관련 질문 전환 테스트, 레이아웃 하네스 재생성. verify:full 2,258 통과. 미확인: 실제 Obsidian.
 
