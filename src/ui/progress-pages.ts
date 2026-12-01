@@ -261,36 +261,29 @@ export function renderDashboard(ctx: StudyPageContext, root: HTMLElement, overvi
     resume.createEl("button", { text: "이어하기", cls: "mia-secondary-action" }).addEventListener("click", () => ctx.resumeStudy());
   }
   if (limited) actions.createEl("button", { text: "학습량 확인" }).addEventListener("click", () => ctx.openStudySettings());
-  const grid = root.createDiv({ cls: "mia-stats" });
-  progressStat(ctx, grid, "등록 문제", total, "all", "total");
-  const { stableRatio } = overview;
-  const stable = grid.createEl("button", { cls: "mia-stat mia-progress-stat mia-stability-stat" });
-  stable.style.setProperty("--mia-stable-ratio", `${stableRatio * 3.6}deg`);
-  stable.createEl("strong", { text: `${stableRatio}%` });
-  stable.createEl("span", { text: "기억 안정 비율" });
-  stable.addEventListener("click", () => ctx.showQuestions("stable"));
-  progressStat(ctx, grid, "최근 너무 쉬움", overview.easy, "easy", "easy");
-  progressStat(ctx, grid, "오늘 평가", overview.today, "today", "good");
-  progressStat(ctx, grid, "오늘 복습", due, "due", "review");
-  progressStat(ctx, grid, "개선 필요", overview.weak, "weak", "again");
-  renderProgressGuidance(root, overview.dayStartsAt, [
-    "암기 모드는 평가 없이 질문과 정답을 넘겨 보는 모드입니다. 복습일은 바뀌지 않습니다.",
-    "같은 보관함을 동기화하면 내 기기 사이에서 복습 기록·학습 설정·이어하기를 함께 씁니다.",
-  ]);
-  if (overview.target) renderUpcomingTarget(ctx, root, overview.target);
-  if (!empty) renderWeaknessStrip(ctx, root, overview.weak);
-  const manage = root.createDiv({ cls: "mia-manage-actions" });
+  // 목표일 띠와 취약 문제 띠는 한 묶음으로 두어 넓은 창에서는 좌우 2열로 놓는다.
+  if (overview.target || !empty) {
+    const strips = root.createDiv({ cls: "mia-dashboard-strips" });
+    if (overview.target) renderUpcomingTarget(ctx, strips, overview.target);
+    if (!empty) renderWeaknessStrip(ctx, strips, overview.weak);
+  }
+  if (overview.diagnostics) {
+    root.createEl("p", { text: `검사 필요 ${overview.diagnostics}건 — 문제 목록에서 확인하세요.`, cls: "mia-warning" });
+  }
+  // 과목이 있으면 관리 버튼(과목·질문·키워드 추가, 출력)을 「과목별 학습」 제목 줄 오른쪽에 둔다.
+  let sectionHeader: HTMLElement | null = null;
+  if (overview.cards.length) {
+    sectionHeader = root.createDiv({ cls: "mia-section-header" });
+    sectionHeader.createEl("h3", { text: "과목별 학습", cls: "mia-section-title" });
+  }
+  const manage = (sectionHeader ?? root).createDiv({ cls: "mia-manage-actions" });
   manage.createEl("button", { text: "과목 추가" }).addEventListener("click", () => ctx.plugin.openSubjectEditor());
   manage.createEl("button", { text: "질문 추가", cls: "mia-secondary-action" }).addEventListener("click", () =>
     openEditorWithNotice("질문 추가", () => ctx.plugin.openManagedQuestionEditor()));
   manage.createEl("button", { text: "키워드 추가" }).addEventListener("click", () => ctx.plugin.openKeywordEditor());
   manage.createEl("button", { text: "출력" }).addEventListener("click", () => ctx.plugin.openSubjectExport());
-  if (overview.diagnostics) {
-    root.createEl("p", { text: `검사 필요 ${overview.diagnostics}건 — 문제 목록에서 확인하세요.`, cls: "mia-warning" });
-  }
 
   if (overview.cards.length) {
-    root.createEl("h3", { text: "과목별 학습", cls: "mia-section-title" });
     const subjectGrid = root.createDiv({ cls: "mia-subject-grid" });
     for (const { subject, due: subjectDue, fresh: subjectNew, weak: subjectWeak, studied, total, canStart } of overview.cards) {
       const card = subjectGrid.createDiv({ cls: "mia-subject-card" });
@@ -333,6 +326,23 @@ export function renderDashboard(ctx: StudyPageContext, root: HTMLElement, overvi
       }
     }
   }
+  // 요약 통계는 매일 누르는 과목 카드 아래에 둔다(각 칸을 누르면 해당 문제 목록으로 가는 동작은 그대로).
+  const grid = root.createDiv({ cls: "mia-stats" });
+  progressStat(ctx, grid, "등록 문제", total, "all", "total");
+  const { stableRatio } = overview;
+  const stable = grid.createEl("button", { cls: "mia-stat mia-progress-stat mia-stability-stat" });
+  stable.style.setProperty("--mia-stable-ratio", `${stableRatio * 3.6}deg`);
+  stable.createEl("strong", { text: `${stableRatio}%` });
+  stable.createEl("span", { text: "기억 안정 비율" });
+  stable.addEventListener("click", () => ctx.showQuestions("stable"));
+  progressStat(ctx, grid, "최근 너무 쉬움", overview.easy, "easy", "easy");
+  progressStat(ctx, grid, "오늘 평가", overview.today, "today", "good");
+  progressStat(ctx, grid, "오늘 복습", due, "due", "review");
+  progressStat(ctx, grid, "개선 필요", overview.weak, "weak", "again");
+  renderProgressGuidance(root, overview.dayStartsAt, [
+    "암기 모드는 평가 없이 질문과 정답을 넘겨 보는 모드입니다. 복습일은 바뀌지 않습니다.",
+    "같은 보관함을 동기화하면 내 기기 사이에서 복습 기록·학습 설정·이어하기를 함께 씁니다.",
+  ]);
 }
 
 /** Again/Hard questions, most urgent first (the order the weak-question study uses). */

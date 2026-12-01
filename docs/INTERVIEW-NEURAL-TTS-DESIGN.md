@@ -1,5 +1,8 @@
 # 면접 연습 온디바이스 로컬 AI TTS 설계안 (수퍼톤 Supertonic 3 데스크톱 탑재)
 
+> [!WARNING]
+> **보류 (2026-12-01)**: 면접 질문 읽기는 OS 기본 음성(`window.speechSynthesis`)을 계속 쓰기로 결정해 이 설계는 진행하지 않습니다. 이 안의 수식 낭독 정제(4.1)는 OS 음성용으로 따로 구현했습니다(`speakableMath`, `src/core/interview-queue.ts`). 나중에 로컬 AI 음성을 다시 검토할 때 참고용으로 남겨 둡니다.
+
 Major Study `1.10.6`(2026-12-01 코드 기준)의 면접 연습 모드([INTERVIEW-MODE-V2-DESIGN.md](./INTERVIEW-MODE-V2-DESIGN.md))에서 기본 `window.speechSynthesis`의 기계적인 한국어 발음 한계를 해결하기 위해, 국내 음성 AI 전문 기업 **수퍼톤(Supertone)**의 오픈소스 온디바이스 모델인 **`Supertonic 3`를 데스크톱 Obsidian 내부에서 직접 구동**하는 상세 구현 설계서입니다.
 
 > **읽는 법**: 지연 시간·용량·메모리 수치는 공개 자료와 비슷한 모델에서 짐작한 **추정값**이며 아직 측정하지 않았습니다. 구현 전에 확인할 것은 [10. 미확인 항목](#10-미확인-항목-구현-전-확인)에 모았습니다.

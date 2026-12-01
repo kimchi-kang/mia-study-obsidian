@@ -530,6 +530,14 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-stability-stat::after { content: ""; position: absolute; right: 12px; top: 50%; width: 34px; height: 34px; border-radius: 50%; transform: translateY(-50%); mask: radial-gradient(circle, transparent 48%, #000 51%); -webkit-mask: radial-gradient(circle, transparent 48%, #000 51%); }
 .mia-manage-actions { display: flex; flex-wrap: wrap; margin: 0 0 14px; }
 .mia-manage-actions button { min-width: 0; overflow-wrap: anywhere; }
+/* 「과목별 학습」 제목 줄: 왼쪽 제목, 오른쪽 관리 버튼. 좁으면 버튼이 제목 아래로 내려간다. */
+.mia-section-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.mia-view .mia-section-header > .mia-manage-actions { margin: 0 0 10px; }
+/* 목표일 띠·취약 문제 띠 묶음. 넓은 창에서는 8절에서 좌우 2열로 놓는다. */
+.mia-dashboard-strips { margin-bottom: 18px; }
+.mia-view .mia-dashboard-strips > :last-child { margin-bottom: 0; }
+/* 과목 카드 아래로 내려온 요약 통계는 카드 묶음과 띄운다. */
+.mia-view .mia-subject-grid + .mia-stats { margin-top: 24px; }
 .mia-subject-grid { display: grid; gap: 10px; }
 .mia-subject-card { min-width: 0; display: flex; flex-direction: column; }
 .mia-subject-card > strong, .mia-subject-card > span { max-width: 100%; overflow-wrap: anywhere; }
@@ -659,7 +667,7 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-target-past > .mia-target-card { margin-block: 12px; }
 .mia-view :is(.mia-target-dates, .mia-review-forecast) :is(button, summary) { min-height: 44px; min-width: 44px; }
 .mia-view :is(.mia-target-past, .mia-forecast-details) > summary { box-sizing: border-box; padding-block: 10px; cursor: pointer; }
-.mia-forecast-bars { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 2px; height: 100px; padding: 8px; border-radius: var(--mia-radius-s); box-shadow: var(--mia-shadow-inset); }
+.mia-forecast-bars { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 2px; height: 100px; padding: 8px; border-radius: var(--mia-radius-s); box-shadow: var(--mia-shadow-inset); touch-action: pan-y; }
 .mia-forecast-column { position: relative; display: flex; align-items: end; min-width: 0; padding-top: 9px; cursor: pointer; }
 .mia-forecast-bar { width: 100%; height: var(--mia-forecast-height); border-radius: var(--mia-radius-pill) var(--mia-radius-pill) 0 0; background: color-mix(in srgb, var(--mia-muted) 78%, var(--mia-panel)); }
 .mia-forecast-bar-positive { min-height: 3px; }
@@ -1712,6 +1720,7 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-stat { min-height: 76px; padding: 10px 11px; }
 .mia-stat strong { font-size: 1.4em; }
 .mia-manage-actions, .mia-primary-card > .mia-inline-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mia-section-header > .mia-manage-actions { flex: 1 1 100%; }
 }
 
 @container mia-view (max-width: 280px) {
@@ -1867,6 +1876,8 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-study-dock .mia-ratings button { min-height: 48px !important; padding-block: 5px; }
 }
 @container mia-view (min-width: 900px) {
+.mia-dashboard-strips:has(> :nth-child(2)) { display: flex; align-items: stretch; gap: 16px; }
+.mia-dashboard-strips > * { flex: 1 1 0; min-width: 0; margin-bottom: 0; }
 .mia-view[data-answer-layout="split"] .mia-study-layout { grid-template-columns: minmax(0, 1fr); }
 .mia-view[data-answer-layout="split"] .mia-study-card:has(.mia-answer-section) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; }
 .mia-view[data-answer-layout="split"] .mia-study-card > .mia-card-header { grid-column: 1 / -1; }

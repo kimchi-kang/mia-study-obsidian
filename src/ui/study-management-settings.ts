@@ -426,7 +426,10 @@ export function renderStudyManagementSettings(container: HTMLElement, plugin: Mi
     maximum.addText(control => { maximumInput = control.inputEl; control.setValue(String(maximumInterval)).onChange(value => { const n = Number(value); if (value.trim() && Number.isInteger(n) && n >= 1 && n <= Math.max(36500, baseline.maximumIntervalDays)) maximumInterval = n; changed(); }); maximumInput.type = "number"; maximumInput.min = "1"; maximumInput.max = String(Math.max(36500, baseline.maximumIntervalDays)); maximumInput.step = "1"; maximumInput.setAttribute("aria-label", "최대 복습 간격(일)"); });
     const validMaximum = () => Boolean(maximumInput.value.trim()) && maximumInput.validity.valid && Number.isInteger(Number(maximumInput.value)) && Number(maximumInput.value) >= 1 && Number(maximumInput.value) <= Math.max(36500, baseline.maximumIntervalDays);
     validators.push(() => validMaximum() || fail("최대 복습 간격: 1–36500일 사이 정수를 입력하세요.", maximumInput, true, validMaximum));
-    maximum.controlEl.createEl("button", { text: "기본값 36500일", attr: { type: "button" } }).addEventListener("click", () => { maximumInterval = DEFAULT_SETTINGS.maximumIntervalDays; maximumInput.value = String(maximumInterval); changed(); });
+    const maximumReset = maximum.controlEl.createEl("button", { text: "↺ 기본값", attr: { type: "button", "aria-label": "최대 복습 간격만 기본값 복원" } });
+    // 다른 숫자 칸과 같이 기본값(36500일)과 다를 때만 보인다.
+    refreshResetButtons.push(() => { maximumReset.hidden = maximumInput.valueAsNumber === DEFAULT_SETTINGS.maximumIntervalDays; });
+    maximumReset.addEventListener("click", () => { maximumInterval = DEFAULT_SETTINGS.maximumIntervalDays; maximumInput.value = String(maximumInterval); changed(); maximumInput.focus(); });
     const fixed = extra.createEl("details", { cls: "mia-settings-help" }); fixed.createEl("summary", { text: "MIA 전용 · 평가 버튼별 고정 간격" });
     fixed.createEl("p", { text: "Anki의 졸업 간격·쉬운 간격과 다릅니다. 지정하면 새 문제·학습·재학습·복습 모두에서 해당 버튼의 FSRS 계산보다 우선하며 최대 간격 상한을 적용합니다. 빈칸은 자동. 저장 전에는 적용되지 않습니다.", cls: "setting-item-description" });
     for (const [grade, label] of [[1, "못 암기"], [2, "애매"], [3, "암기"], [4, "너무 쉬움"]] as const) {

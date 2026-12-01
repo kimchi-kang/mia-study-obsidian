@@ -143,7 +143,7 @@ export class MiaStudyView extends ItemView {
     this.registerDomEvent(this.contentEl, "keydown", (event) => this.handleStudyShortcut(event));
     this.gestures = bindStudyGestures(
       this.contentEl,
-      () => this.route === "study" && !this.isMutatingReview && !this.closed && this.plugin.studyUi.appearance.swipeEnabled,
+      () => this.route === "study" && !this.isMutatingReview && !this.closed && !this.editingSessionQuestion && this.plugin.studyUi.appearance.swipeEnabled,
       () => this.returnToSessionOrigin(),
       () => this.plugin.studyUi.appearance.swipeSensitivity,
     );
@@ -898,6 +898,8 @@ export class MiaStudyView extends ItemView {
     if (this.closed) return;
     this.route = "study";
     this.render();
+    this.syncAnswerClock();
+    if (!this.answerTimerSuspended) this.autoAdvance?.resume();
     const editButton = this.contentEl.querySelector<HTMLButtonElement>(".mia-session-edit-actions button");
     (editButton ?? this.contentEl).focus({ preventScroll: true });
   }
@@ -911,9 +913,9 @@ export class MiaStudyView extends ItemView {
     const active = () => !this.closed && generation === this.sessionEditGeneration && this.editingSessionQuestion === id;
     this.editingSessionQuestion = id;
     this.editedSessionQuestion = id;
-    this.focusEditTarget = true;
-    this.route = "questions";
-    this.render();
+    // 배경은 학습 화면 그대로 두고 편집 창만 연다. 편집하는 동안 답변 시간·자동 진행·단축키·쓸어 넘기기는 멈춘다.
+    this.answerClock?.pause();
+    this.autoAdvance?.pause();
     try {
       await this.plugin.openManagedQuestionEditor(current, () => { if (active()) this.returnFromQuestionEditor(); }, () => {
         if (!active()) return;
@@ -1199,7 +1201,7 @@ export class MiaStudyView extends ItemView {
   }
 
   private handleStudyShortcut(event: KeyboardEvent): void {
-    if (this.route !== "study" || this.isMutatingReview || event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (this.route !== "study" || this.isMutatingReview || this.editingSessionQuestion || event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable='false']), a")) return;
     // Space keeps activating a focused button or summary in every mode.
@@ -1480,7 +1482,7 @@ export class MiaStudyView extends ItemView {
     const answerVisible = this.answerVisible;
     if (this.autoAdvance || this.answerClock?.running) {
       this.answerTimer = setInterval(() => {
-        if (generation !== this.answerTickGeneration || this.closed || this.isMutatingReview
+        if (generation !== this.answerTickGeneration || this.closed || this.isMutatingReview || this.editingSessionQuestion
           || this.route !== "study" || `${this.queueIndex}:${this.queue[this.queueIndex]}` !== key
           || this.answerVisible !== answerVisible) return;
         this.syncAnswerClock();
@@ -1496,13 +1498,15 @@ export class MiaStudyView extends ItemView {
   }
 
   private syncAnswerClock(): void {
-    if (this.answerTimerSuspended || studyTimerBlocked(this.contentEl.ownerDocument)) this.answerClock?.pause();
+    // 학습 중 문제 편집 창이 열려 있는 동안은 답변 시간을 세지 않는다.
+    if (this.answerTimerSuspended || this.editingSessionQuestion || studyTimerBlocked(this.contentEl.ownerDocument)) this.answerClock?.pause();
     else this.answerClock?.resume(false);
   }
 
   private resumeStudyTimers(): void {
     if (this.closed || this.contentEl.ownerDocument.hidden) return;
     this.answerTimerSuspended = false;
+    if (this.editingSessionQuestion) return;
     this.syncAnswerClock();
     this.autoAdvance?.resume();
   }

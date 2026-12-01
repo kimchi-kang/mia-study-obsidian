@@ -1660,8 +1660,9 @@ describe("edit the current saved question from an active session", () => {
       await ui.exactButton("편집").click();
       const [original, closed, saved] = ui.plugin.openManagedQuestionEditor.mock.calls[0];
       expect(original.id).toBe("related");
-      expect(ui.content()).toContain("현재 학습 문제");
-      expect(ui.content()).toContain("기존 검색·필터·정렬은 유지");
+      // 1.10.8~: 편집 중에도 배경은 학습 화면 그대로다(문제 탭으로 넘어가지 않는다).
+      expect(ui.view.route).toBe("study");
+      expect(ui.content()).not.toContain("현재 학습 문제");
       expect(ui.view.questionList.text).toBe("no matching question");
       ui.plugin.index.registered[1] = { ...original, questionMarkdown: "수정된 질문", answerMarkdown: "수정된 답변" };
       saved();
@@ -1717,6 +1718,17 @@ it("warns about retained historical ratings when editing an answer before rating
 });
 
 
+it("keeps the study card behind the editor and ignores study shortcuts until the editor closes",async()=>{
+  const ui=setup();ui.view.startReview(["q"],"recall");
+  await ui.view.editSessionQuestion("q");const [,closed]=ui.plugin.openManagedQuestionEditor.mock.calls[0];
+  expect(ui.view.route).toBe("study");
+  ui.view.handleStudyShortcut({ key: " ", target: null, preventDefault() {} });
+  expect(ui.view.answerVisible).toBe(false);
+  closed();expect(ui.view.editingSessionQuestion).toBeNull();
+  ui.view.handleStudyShortcut({ key: " ", target: null, preventDefault() {} });
+  expect(ui.view.answerVisible).toBe(true);
+});
+
 describe("session editor asynchronous lifetime",()=>{
   for(const mode of ["browse","recall"]) {
     it(`${mode}: late close of A must not return from a newer B edit`,async()=>{
@@ -1724,7 +1736,7 @@ describe("session editor asynchronous lifetime",()=>{
       await ui.view.editSessionQuestion("q");const a=ui.plugin.openManagedQuestionEditor.mock.calls[0];
       ui.view.returnFromQuestionEditor();ui.view.moveToQuestion(ui.view.queue.indexOf("related"));
       await ui.view.editSessionQuestion("related");const b=ui.plugin.openManagedQuestionEditor.mock.calls[1];
-      a[1]();expect(ui.view.route).toBe("questions");expect(ui.view.editingSessionQuestion).toBe("related");
+      a[1]();expect(ui.view.route).toBe("study");expect(ui.view.editingSessionQuestion).toBe("related");
       b[1]();expect(ui.view.route).toBe("study");expect(ui.view.queue[ui.view.queueIndex]).toBe("related");
     });
     it(`${mode}: old failure must not close a newer edit`,async()=>{
@@ -1733,7 +1745,7 @@ describe("session editor asynchronous lifetime",()=>{
       const pending=ui.view.editSessionQuestion("q");ui.view.returnFromQuestionEditor();
       ui.view.moveToQuestion(ui.view.queue.indexOf("related"));await ui.view.editSessionQuestion("related");
       fail(Error("late A read failure"));await pending;
-      expect(ui.view.route).toBe("questions");expect(ui.view.editingSessionQuestion).toBe("related");
+      expect(ui.view.route).toBe("study");expect(ui.view.editingSessionQuestion).toBe("related");
     });
     it(`${mode}: workspace navigation while A loads must invalidate its return callback`,async()=>{
       const ui=setup({linked:true});ui.view.startReview(["q","related"],mode);

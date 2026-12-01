@@ -5,7 +5,7 @@ import {
   buildInterviewQueue, findManualFollowUps, insertFollowUp, linkMetaFor, selectInterviewPool,
   DEFAULT_INTERVIEW_PREFERENCES, formatPlaybackRate, interviewKeyAction, levelBars,
   nextPlaybackRate, parseInterviewPreferences,
-  createSilenceMonitor, extractSpeakableText, speakablePrompt, summarizeInterviewSession, updateSilenceMonitor,
+  createSilenceMonitor, extractSpeakableText, speakableMath, speakablePrompt, summarizeInterviewSession, updateSilenceMonitor,
   type InterviewQuestion,
 } from "../src/core/interview-queue";
 import { LEECH_LAPSES } from "../src/core/study-automation";
@@ -68,9 +68,33 @@ describe("면접 답변 보조 기능", () => {
 
   it("낭독에서 마크다운과 출처 줄을 정리하고 중복 질문은 한 번 읽는다", () => {
     expect(extractSpeakableText("표본은?", "> - [[통계/표본.md#정의]]의 크기 $n$\n~~~\n예시\n~~~\n원문: [[노트]]"))
-      .toBe("표본은? 표본의 크기 수식 코드");
+      .toBe("표본은? 표본의 크기 n 코드");
     expect(extractSpeakableText("## **표본**", "표본")).toBe("표본");
     expect(extractSpeakableText("질문", "![그림](그림(1).png) [참고](노트(2).md)")).toBe("질문. 참고");
+  });
+
+  it("짧은 인라인 수식은 발음대로 읽고 복합 수식만 '수식'으로 줄인다", () => {
+    expect(speakableMath("N")).toBe("N");
+    expect(speakableMath("\\alpha")).toBe("알파");
+    expect(speakableMath("\\sigma^2")).toBe("시그마 제곱");
+    expect(speakableMath("x^{3}")).toBe("x 세제곱");
+    expect(speakableMath("10\\%")).toBe("10%");
+    expect(speakableMath("x_i")).toBe("x i");
+    expect(speakableMath("\\hat{\\mu}")).toBe("뮤 햇");
+    expect(speakableMath("\\bar{x}")).toBe("x 바");
+    expect(speakableMath("A^T")).toBe("A 전치");
+    expect(speakableMath("A^{-1}")).toBe("A 역");
+    expect(speakableMath("e^{x}")).toBe("e 의 x 제곱");
+    expect(speakableMath("10^20")).toBe("10 의 20 제곱");
+    expect(speakableMath("n = 30")).toBe("n 이퀄 30");
+    expect(speakableMath("p < 0.05")).toBe("p 작다 0.05");
+    expect(speakableMath("a \\le b")).toBe("a 작거나 같다 b");
+    expect(speakableMath("\\frac{a}{b}")).toBe("수식");
+    expect(speakableMath("\\sum_{i=1}^{n} x_i")).toBe("수식");
+    expect(speakableMath("\\int_0^1 f(x) dx")).toBe("수식");
+    expect(speakableMath(" ")).toBe("수식");
+    expect(speakablePrompt("제목", "$N$개의 표본에서 $\\mu$와 $$\\frac{1}{n}$$을 설명하세요."))
+      .toBe("N 개의 표본에서 뮤 와 수식 을 설명하세요.");
   });
 });
 

@@ -610,3 +610,15 @@ it("shows distinct total and usable optimizer counts and preserves the typed par
   expect(ui.find("FSRS-6 매개변수").value).toBe(typed);
   expect(ui.plugin.updateSettings).not.toHaveBeenCalled();
 });
+
+describe("maximum interval restore button", () => {
+  it("shows ↺ 기본값 only while the maximum interval differs from 36500 days", async () => {
+    const settings = structuredClone(DEFAULT_SETTINGS); settings.maximumIntervalDays = 321;
+    const ui = await setup(settings);
+    const reset = ui.find("최대 복습 간격만 기본값 복원");
+    expect(reset.textContent).toBe("↺ 기본값"); expect(reset.hidden).toBe(false);
+    reset.click();
+    expect(ui.find("최대 복습 간격(일)").value).toBe(String(DEFAULT_SETTINGS.maximumIntervalDays)); expect(reset.hidden).toBe(true);
+    ui.edit("최대 복습 간격(일)", 400); expect(reset.hidden).toBe(false);
+  });
+});

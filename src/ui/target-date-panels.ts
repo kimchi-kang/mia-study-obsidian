@@ -111,6 +111,14 @@ export function renderReviewForecast(root: HTMLElement, days: ReturnType<typeof 
   const total = days.reduce((sum, day) => sum + day.count, 0);
   const bars = section.createDiv({ cls: "mia-forecast-bars", attr: { "aria-hidden": "true" } });
   let selected: HTMLElement | undefined;
+  const columns: HTMLElement[] = [];
+  const select = (column: HTMLElement) => {
+    if (selected === column) return;
+    selected?.classList.remove("is-selected");
+    selected = column;
+    column.classList.add("is-selected");
+    readout.textContent = column.title;
+  };
   const labels = days.map(({ date, count }) => {
     const names = markers.get(date);
     const label = `${date} · ${count}문제${names ? ` · ${names.join(", ")}` : ""}`;
@@ -118,12 +126,8 @@ export function renderReviewForecast(root: HTMLElement, days: ReturnType<typeof 
     if (names) column.createSpan({ cls: "mia-forecast-marker" });
     const bar = column.createSpan({ cls: count > 0 ? "mia-forecast-bar mia-forecast-bar-positive" : "mia-forecast-bar" });
     bar.style.setProperty("--mia-forecast-height", `${count / Math.max(1, highest) * 100}%`);
-    column.addEventListener("click", () => {
-      selected?.classList.remove("is-selected");
-      selected = column;
-      column.classList.add("is-selected");
-      readout.textContent = column.title;
-    });
+    column.addEventListener("click", () => select(column));
+    columns.push(column);
     return label;
   });
   const axis = section.createDiv({ cls: "mia-forecast-axis mia-muted" });
@@ -135,6 +139,25 @@ export function renderReviewForecast(root: HTMLElement, days: ReturnType<typeof 
     text: "막대를 누르면 그날 복습량이 보입니다.",
     attr: { role: "status", "aria-live": "polite" },
   });
+  // 휴대폰에서는 막대 한 칸이 좁아 정확히 누르기 어렵다. 손가락을 대고 옆으로 밀면 지나가는 날짜를 읽어 준다.
+  let dragging = false;
+  const pick = (clientX: number) => {
+    let nearest: HTMLElement | undefined;
+    let distance = Infinity;
+    for (const column of columns) {
+      const rect = column.getBoundingClientRect();
+      const gap = clientX < rect.left ? rect.left - clientX : clientX > rect.right ? clientX - rect.right : 0;
+      if (gap < distance) { distance = gap; nearest = column; }
+    }
+    if (nearest) select(nearest);
+  };
+  bars.addEventListener("pointerdown", event => {
+    dragging = true;
+    try { bars.setPointerCapture(event.pointerId); } catch { /* 캡처를 못 해도 이동 중 판독은 동작한다. */ }
+    pick(event.clientX);
+  });
+  bars.addEventListener("pointermove", event => { if (dragging) pick(event.clientX); });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) bars.addEventListener(type, () => { dragging = false; });
   for (const [date, names] of markers) {
     section.createEl("p", { cls: "mia-forecast-key", text: `● ${date.slice(5)} ${names.join(", ")}` });
   }

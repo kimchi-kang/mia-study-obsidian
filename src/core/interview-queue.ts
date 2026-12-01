@@ -325,11 +325,58 @@ export function summarizeInterviewSession(items: readonly InterviewStatsInput[],
   };
 }
 
+const GREEK_NAMES: Readonly<Record<string, string>> = {
+  alpha: "알파", beta: "베타", gamma: "감마", Gamma: "감마", delta: "델타", Delta: "델타",
+  epsilon: "엡실론", varepsilon: "엡실론", zeta: "제타", eta: "에타", theta: "세타", Theta: "세타",
+  kappa: "카파", lambda: "람다", Lambda: "람다", mu: "뮤", nu: "뉴", xi: "크사이",
+  pi: "파이", Pi: "파이", rho: "로", sigma: "시그마", Sigma: "시그마", tau: "타우",
+  phi: "파이", varphi: "파이", Phi: "파이", chi: "카이", psi: "프사이", omega: "오메가", Omega: "오메가",
+};
+
+/** 수식 하나를 읽을 수 있는 말로 바꿀 때, 이보다 길어지면 읽기 어려워 "수식"으로 줄인다. */
+const MAX_SPOKEN_MATH = 40;
+
+/**
+ * 인라인 수식($…$)을 낭독용 말로 바꾼다.
+ * 변수·숫자·그리스 문자·제곱·첨자·간단한 연산만 읽고, 분수·적분·합 같은 복합 수식은 "수식"으로 줄인다.
+ */
+export function speakableMath(tex: string): string {
+  let text = tex.trim()
+    .replace(/\\(?:text|mathrm|operatorname|mathit|mathbf)\{([^{}\\]*)\}/g, " $1 ")
+    .replace(/\\([A-Za-z]+)(?![A-Za-z])/g, (whole, name: string) => GREEK_NAMES[name] ? ` ${GREEK_NAMES[name]} ` : whole)
+    .replace(/\\(hat|bar|sqrt)\{([^{}\\]+)\}/g, (_whole, mark: string, inner: string) =>
+      mark === "sqrt" ? ` 루트 ${inner} ` : ` ${inner} ${mark === "hat" ? "햇" : "바"} `)
+    .replace(/\^(?:\{\s*2\s*\}|2(?![0-9]))/g, " 제곱 ")
+    .replace(/\^(?:\{\s*3\s*\}|3(?![0-9]))/g, " 세제곱 ")
+    .replace(/\^(?:\{\s*T\s*\}|T)/g, " 전치 ")
+    .replace(/\^\{\s*-\s*1\s*\}/g, " 역 ")
+    .replace(/\^(?:\{([^{}\\]+)\}|([A-Za-z]|[0-9]+))/g, (_whole, braced?: string, single?: string) => ` 의 ${(braced ?? single)!.trim()} 제곱 `)
+    .replace(/_(?:\{([^{}\\]+)\}|([A-Za-z0-9]))/g, (_whole, braced?: string, single?: string) => ` ${(braced ?? single)!.trim()} `)
+    .replace(/\\%/g, "%")
+    .replace(/\\[,;: !]/g, " ")
+    .replace(/\\times(?![A-Za-z])|\\cdot(?![A-Za-z])/g, " 곱하기 ")
+    .replace(/\\pm(?![A-Za-z])/g, " 플러스마이너스 ")
+    .replace(/\\(?:leq|le)(?![A-Za-z])/g, " 작거나 같다 ")
+    .replace(/\\(?:geq|ge)(?![A-Za-z])/g, " 크거나 같다 ")
+    .replace(/\\(?:neq|ne)(?![A-Za-z])/g, " 같지 않다 ")
+    .replace(/\+/g, " 플러스 ")
+    .replace(/-/g, " 마이너스 ")
+    .replace(/=/g, " 이퀄 ")
+    .replace(/</g, " 작다 ")
+    .replace(/>/g, " 크다 ")
+    .replace(/\//g, " 나누기 ");
+  text = text.replace(/\s+/g, " ").trim();
+  // 남은 명령어·괄호·첨자 기호가 있으면 복합 수식이다.
+  if (!text || /[\\{}^_&|]/.test(text) || text.length > MAX_SPOKEN_MATH) return "수식";
+  return text;
+}
+
 function speakableMarkdown(markdown: string): string {
   return markdown
     // 닫는 펜스는 여는 펜스와 같은 문자로 같거나 더 길게 쓸 수 있다.
     .replace(/^[ \t]*(`{3,}|~{3,})[^\r\n]*\r?\n[\s\S]*?^[ \t]*\1[`~]*[\t ]*\r?$/gm, " 코드 ")
-    .replace(/\$\$[\s\S]*?\$\$|\$[^$\r\n]+\$/g, " 수식 ")
+    // 블록 수식($$…$$)은 길어서 "수식"으로 줄이고, 인라인 수식은 짧으면 읽는다.
+    .replace(/\$\$[\s\S]*?\$\$|\$([^$\r\n]+)\$/g, (whole, inline?: string) => ` ${inline === undefined ? "수식" : speakableMath(inline)} `)
     .replace(/!\[\[[^\]\r\n]+\]\]|!\[[^\]\r\n]*\]\((?:[^()\r\n]|\([^()\r\n]*\))*\)/g, "")
     .replace(/\[\[([^\]|\r\n]+)(?:\|([^\]\r\n]*))?\]\]/g, (_link, target: string, label?: string) =>
       label ?? target.split("#", 1)[0]!.replace(/\.md$/i, "").split("/").pop()!)
