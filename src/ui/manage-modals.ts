@@ -193,9 +193,12 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
           onEditConnections();
         }));
     }
-    new Setting(this.contentEl).addButton((button) => button.setButtonText(this.onClosed ? "취소하고 학습으로 돌아가기" : "취소").onClick(() => this.close()));
     const status = this.contentEl.createEl("p", { cls: "mia-muted", attr: { role: "status", "aria-live": "polite" } });
-    new Setting(this.contentEl).addButton((button) => button.setButtonText("저장").setCta().onClick(async () => {
+    // mia-keyboard-actions: 휴대폰 키보드가 열렸을 때 키보드 닫기 버튼이 이 줄 안에 들어가 저장·취소를 가리지 않게 한다.
+    const actions = this.contentEl.createDiv({ cls: "mia-editor-actions mia-keyboard-actions" });
+    const buttons = new Setting(actions);
+    buttons.addButton((button) => button.setButtonText(this.onClosed ? "취소하고 학습으로 돌아가기" : "취소").onClick(() => this.close()));
+    buttons.addButton((button) => button.setButtonText("저장").setCta().onClick(async () => {
       if (this.saving) return;
       status.removeClass("mia-warning");
       status.setText("");
@@ -210,6 +213,8 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
         if (missing) {
           status.addClass("mia-warning");
           status.setText(`${missing} 입력 내용은 유지됩니다.`);
+          // 저장 줄은 화면 아래에 붙어 있어 폼 위쪽에서 눌러도 안내 문구가 보이도록 가져온다.
+          status.scrollIntoView({ block: "center" });
           return;
         }
         this.saving = true;

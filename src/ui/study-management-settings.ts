@@ -33,6 +33,7 @@ export function renderStudyManagementSettings(container: HTMLElement, plugin: Mi
     let profiles = structuredClone(baseline.savedStudyProfiles ?? []);
     const stepSetters = new Map<string, () => void>();
     const guidanceSetters: Array<() => void> = [];
+    const refreshResetButtons: Array<() => void> = [];
     let loadPreview = "";
     const stepText = (steps: readonly string[]) => steps.map(step => step.replace("m", "분").replace("h", "시간").replace("d", "일")).join(" → ") || "자동";
     const percent = (value: number) => `${Number((value * 100).toFixed(10))}%`;
@@ -144,8 +145,11 @@ export function renderStudyManagementSettings(container: HTMLElement, plugin: Mi
         input.setAttribute("aria-label", name);
       });
       setting.controlEl.addClass("mia-settings-number-control");
-      setting.controlEl.createEl("button", { text: `기본값 ${DEFAULT_STUDY_MANAGEMENT[key]}`, attr: { type: "button", "aria-label": `${name}만 기본값 복원` } }).addEventListener("click", () => {
-        draft[key] = DEFAULT_STUDY_MANAGEMENT[key]; input.value = String(draft[key]); changed(); input.focus();
+      const defaultValue = DEFAULT_STUDY_MANAGEMENT[key];
+      const resetButton = setting.controlEl.createEl("button", { text: "↺ 기본값", attr: { type: "button", "aria-label": `${name}만 기본값 복원` } });
+      refreshResetButtons.push(() => { resetButton.hidden = input.valueAsNumber === defaultValue; });
+      resetButton.addEventListener("click", () => {
+        draft[key] = defaultValue; input.value = String(defaultValue); changed(); input.focus();
       });
       const isValid = () => input.validity.valid && Boolean(input.value.trim()) && Number.isInteger(Number(input.value)) && Number(input.value) >= 0 && Number(input.value) <= max;
       validators.push(() => {
@@ -198,6 +202,7 @@ export function renderStudyManagementSettings(container: HTMLElement, plugin: Mi
     const advancedNote = simple.createEl("p", { cls: "setting-item-description" });
     const changes = container.createEl("p", { cls: "mia-settings-changes", attr: { "aria-live": "polite" } });
     function refresh() {
+      refreshResetButtons.forEach(update => update());
       guidanceSetters.forEach(update => update());
       const invalid = [...countInputs.values()].some(input => !input.value.trim() || !input.validity.valid);
       summary.setText(invalid ? "공부량에 0–9999 사이 정수를 입력하세요. 올바른 값을 입력하면 요약이 표시됩니다." : `자동 출제 기준: 하루 새 문제 최대 ${draft.newCardsPerDay}개, 복습 최대 ${draft.reviewsPerDay}회 · 장기 복습 목표 ${Number((retention * 100).toFixed(10))}%`);
@@ -256,8 +261,8 @@ export function renderStudyManagementSettings(container: HTMLElement, plugin: Mi
         const input = row.createEl("input", { attr: { type: "number", min: "0", step: "any", inputmode: "decimal" } });
         const select = row.createEl("select");
         const remove = row.createEl("button", { text: "삭제", attr: { type: "button" } });
-        const up = row.createEl("button", { text: "위로", attr: { type: "button" } });
-        const down = row.createEl("button", { text: "아래로", attr: { type: "button" } });
+        const up = row.createEl("button", { text: "↑", attr: { type: "button" } });
+        const down = row.createEl("button", { text: "↓", attr: { type: "button" } });
         const item = { value, unit, input, select, remove, element: row, up, down };
         const move = (offset: number) => {
           const index = rows.indexOf(item), next = index + offset;
@@ -448,7 +453,8 @@ export function renderStudyManagementSettings(container: HTMLElement, plugin: Mi
     const library = container.createEl("details", { cls: "mia-settings-help mia-study-profiles" });
     library.createEl("summary", { text: "내 설정 · 저장한 조합 관리" });
     library.createEl("p", { text: "Anki 프리셋과 달리 공부량 두 값·새 문제 단계·틀린 문제 단계·복습 목표만 저장합니다. 출제 순서·고정 평가 간격 등 고급 값은 유지합니다. 이름 변경·삭제는 현재 학습 설정을 바꾸지 않습니다. 아래 작업도 마지막에 학습 설정 저장을 눌러야 보관됩니다.", cls: "setting-item-description" });
-    const name = library.createEl("input", { attr: { type: "text", maxlength: "80", "aria-label": "내 설정 이름", placeholder: "예: 평일 짧게 공부" } });
+    const nameRow = library.createDiv({ cls: "mia-profile-name-row" });
+    const name = nameRow.createEl("input", { attr: { type: "text", maxlength: "80", "aria-label": "내 설정 이름", placeholder: "예: 평일 짧게 공부" } });
     const libraryStatus = library.createEl("p", { attr: { role: "status" }, cls: "setting-item-description" });
     const profileList = library.createDiv();
     const nameValue = () => {
@@ -522,7 +528,7 @@ export function renderStudyManagementSettings(container: HTMLElement, plugin: Mi
       }
       if (!profiles.length) profileList.createEl("p", { text: "아직 보관한 조합이 없습니다." });
     };
-    library.createEl("button", { text: "현재 입력을 내 설정으로 보관", attr: { type: "button" } }).addEventListener("click", () => {
+    nameRow.createEl("button", { text: "현재 입력을 내 설정으로 보관", attr: { type: "button" } }).addEventListener("click", () => {
       const value = nameValue(); if (!value || !validators.every(validate => validate())) return;
       profiles.push(captureStudyProfile(value, draft, retention)); showProfiles(); changed();
       libraryStatus.setText(`「${value}」 보관을 준비했습니다. 학습 설정 저장을 눌러 완료하세요.`);

@@ -4120,5 +4120,130 @@
         false
       ]
     ]
+  },
+  {
+    "context": [],
+    "selector": ".mia-editor-actions",
+    "declarations": [
+      [
+        "position",
+        "sticky",
+        false
+      ],
+      [
+        "bottom",
+        "0",
+        false
+      ],
+      [
+        "z-index",
+        "1",
+        false
+      ],
+      [
+        "display",
+        "flex",
+        false
+      ],
+      [
+        "align-items",
+        "center",
+        false
+      ],
+      [
+        "justify-content",
+        "flex-end",
+        false
+      ],
+      [
+        "gap",
+        "8px",
+        false
+      ],
+      [
+        "padding-block",
+        "8px",
+        false
+      ],
+      [
+        "background",
+        "var(--mia-panel)",
+        false
+      ]
+    ]
+  },
+  {
+    "context": [],
+    "selector": ".mia-editor-actions .setting-item",
+    "declarations": [
+      [
+        "display",
+        "flex",
+        false
+      ],
+      [
+        "flex",
+        "1 1 auto",
+        false
+      ],
+      [
+        "justify-content",
+        "flex-end",
+        false
+      ],
+      [
+        "padding",
+        "0",
+        false
+      ],
+      [
+        "border",
+        "0",
+        false
+      ]
+    ]
+  },
+  {
+    "context": [],
+    "selector": ".mia-editor-actions .setting-item-info",
+    "declarations": [
+      [
+        "display",
+        "none",
+        false
+      ]
+    ]
+  },
+  {
+    "context": [],
+    "selector": ".mia-editor-actions .setting-item-control",
+    "declarations": [
+      [
+        "display",
+        "flex",
+        false
+      ],
+      [
+        "justify-content",
+        "flex-end",
+        false
+      ],
+      [
+        "gap",
+        "8px",
+        false
+      ]
+    ]
+  },
+  {
+    "context": [],
+    "selector": ".mia-editor-actions button",
+    "declarations": [
+      [
+        "margin",
+        "0",
+        false
+      ]
+    ]
   }
 ]
