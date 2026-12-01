@@ -5,6 +5,7 @@ import { MiaSessionMode, ReviewCheckpoint, parseReviewCheckpoint } from "../core
 import type { StudyGrade } from "../core/fsrs-service";
 import { parseSubjectExportFormat, parseSubjectExportOptions, type SubjectExportFormat, type SubjectExportOptions } from "../core/export-priority";
 import { parseInterviewPreferences, type InterviewPreferences } from "../core/interview-queue";
+import { parseStudyFeatures, type StudyFeatures } from "../core/study-features";
 
 export interface StudySessionSummary {
   startedAt: number;
@@ -134,6 +135,7 @@ export class StudyUiStore {
   private readonly exportFormatKey: string;
   private readonly interviewPreferenceKey: string;
   private readonly nightPreferenceKey: string;
+  private readonly featureKey: string;
   private readonly sharedWrites: ResumeWrites;
 
   private readonly adapter: Pick<DataAdapter, "exists" | "read" | "write">;
@@ -147,6 +149,7 @@ export class StudyUiStore {
     this.exportFormatKey = `mia-study:subject-export-format:${localPath}`;
     this.interviewPreferenceKey = `mia-study:interview:${localPath}`;
     this.nightPreferenceKey = `mia-study:night:${localPath}`;
+    this.featureKey = `mia-study:features:${localPath}`;
     this.resumeKey = `mia-study:resume-checkpoint:${localPath}`;
     this.currentAppearance = parseStudyAppearance(app.loadLocalStorage(this.preferenceKey));
   }
@@ -155,6 +158,10 @@ export class StudyUiStore {
     return { version: 1, resume: this.resume, updatedAt: this.committedUpdatedAt };
   }
   get appearance(): StudyAppearance { return { ...this.currentAppearance }; }
+  get features(): StudyFeatures {
+    try { return parseStudyFeatures(this.app.loadLocalStorage(this.featureKey)); }
+    catch { return parseStudyFeatures(undefined); }
+  }
   get exportOptions(): SubjectExportOptions {
     return parseSubjectExportOptions(this.app.loadLocalStorage(this.exportPreferenceKey));
   }
@@ -255,6 +262,12 @@ export class StudyUiStore {
     const next = parseStudyAppearance({ ...this.currentAppearance, ...patch });
     this.app.saveLocalStorage(this.preferenceKey, next);
     this.currentAppearance = next;
+  }
+
+  updateFeatures(patch: Partial<StudyFeatures>): StudyFeatures {
+    const next = parseStudyFeatures({ ...this.features, ...patch });
+    this.app.saveLocalStorage(this.featureKey, next);
+    return next;
   }
 
   updateNight(patch: Partial<NightPreference>): NightPreference {

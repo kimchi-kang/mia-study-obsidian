@@ -879,13 +879,11 @@ export class InterviewSession {
     const body = this.element("main", "mia-interview-review");
     const retry = this.button("toggle-retry", "다시 연습 (M)", () => this.toggleRetry());
     retry.setAttribute("aria-pressed", String(item.retry));
-    if (question) {
-      const card = this.questionCard(question, item);
-      card.append(retry);
-      body.append(card);
-    } else body.append(retry);
-    body.append(this.player(item.recording));
-    if (question) body.append(this.answerCard(question));
+    // 재생 막대와 다시 연습 토글은 맨 위 한 줄에 고정해, 문제를 넘기거나 답안을 내려 읽어도 같은 자리에 있게 한다.
+    const controls = this.element("div", "mia-interview-review-controls");
+    controls.append(this.player(item.recording), retry);
+    body.append(controls);
+    if (question) body.append(this.questionCard(question, item), this.answerCard(question));
     screen.append(body);
   }
 
@@ -1171,6 +1169,7 @@ function microphoneMessage(error: unknown): string {
 export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry, owner: object | null = null): void {
   const { Component, MarkdownRenderer, Modal, Notice, Platform, Setting } = obsidianApi();
   if (Platform.isPhone || ctx.plugin.activeInterview) return;
+  const { hesitationFilter } = ctx.plugin.studyUi.features;
   const subjects = [...new Set([
     ...ctx.plugin.listSubjects(),
     ...ctx.plugin.index.registered.map(question => question.subject),
@@ -1181,7 +1180,8 @@ export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry,
     private readonly scopeOptions: Array<readonly [InterviewScope, string]> = [
       ["all", "전체"], ["weak", "취약만 (못 암기·애매)"], ["leech", "자주 틀리는 문제"],
     ];
-    private selectedScope: InterviewScope = entry.scope === "subject" && !subjects.length ? "all" : entry.scope;
+    private selectedScope: InterviewScope = (entry.scope === "subject" && !subjects.length)
+      || (entry.scope === "hesitant" && !hesitationFilter) ? "all" : entry.scope;
     private subject = entry.subject && subjects.includes(entry.subject) ? entry.subject : subjects[0];
     private readonly supported = isInterviewRecordingSupported();
     private readonly speechSupported = isInterviewSpeechSupported();
@@ -1199,6 +1199,7 @@ export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry,
 
     constructor() {
       super(ctx.app);
+      if (hesitationFilter) this.scopeOptions.push(["hesitant", "망설인 문제 (25초 이상)"]);
       if (subjects.length) this.scopeOptions.push(["subject", "특정 과목"]);
       if (entry.scope === "filtered") this.scopeOptions.push(["filtered", "현재 목록"]);
       if (!this.speechSupported) this.latest.speakQuestion = false;

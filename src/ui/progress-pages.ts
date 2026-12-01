@@ -369,9 +369,6 @@ function renderWeaknessStrip(ctx: StudyPageContext, root: HTMLElement, count: nu
 
 export function renderProgress(ctx: StudyPageContext, root: HTMLElement, overview: ProgressOverview): void {
   const progress = overview.counts;
-  renderTargetDates(ctx, root, overview.targets, overview.retention);
-  renderStudyHistory(root, overview.history);
-  renderReviewForecast(root, overview.forecast, overview.targets);
   root.createEl("h3", { text: "전체 학습현황", cls: "mia-page-title" });
   renderReviewConflictWarning(ctx, root, overview.reviewConflictCount);
   const totals = root.createDiv({ cls: "mia-stats" });
@@ -390,6 +387,10 @@ export function renderProgress(ctx: StudyPageContext, root: HTMLElement, overvie
   progressStat(ctx, ratings, "애매", progress.hard, "hard");
   progressStat(ctx, ratings, "암기", progress.good, "good");
   progressStat(ctx, ratings, "너무 쉬움", progress.easy, "easy");
+
+  renderTargetDates(ctx, root, overview.targets, overview.retention);
+  renderStudyHistory(root, overview.history);
+  renderReviewForecast(root, overview.forecast, overview.targets);
 
   root.createEl("h3", { text: "과목별 현황", cls: "mia-section-title" });
   const subjectGrid = root.createDiv({ cls: "mia-progress-subjects" });

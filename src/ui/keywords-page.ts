@@ -1,3 +1,4 @@
+import { ladderOrder, ladderStageCount } from "../core/question-ladder";
 import { reportUiFailure } from "./error-message";
 import { groupKeywordQuestions, keywordKey, rankKeywordWeakness } from "../core/keyword-radar";
 import type { KeywordReference } from "../core/models";
@@ -10,10 +11,6 @@ import { renderCardManagementMenu } from "./card-management-menu";
 const keywordViewState = new WeakMap<StudyPageContext, { query: string; sort: string }>();
 
 export function renderKeywords(ctx: StudyPageContext, root: HTMLElement): void {
-  const pageActions = root.createDiv({ cls: "mia-page-actions" });
-  pageActions.createEl("button", { text: "키워드 추가", cls: "mod-cta" }).addEventListener("click", () => {
-    ctx.plugin.openKeywordEditor();
-  });
   const { index, store, fsrs } = ctx.plugin;
   const groups = groupKeywordQuestions(index.registered);
   type Links = NonNullable<ReturnType<typeof groups.get>>["questions"];
@@ -40,7 +37,7 @@ export function renderKeywords(ctx: StudyPageContext, root: HTMLElement): void {
     for (const item of ranked.slice(0, 5)) {
       const row = rows.createEl("li");
       const keyword = keywords.get(item.key)!;
-      row.createEl("button", { text: item.label, attr: { "aria-label": `${item.label} 의미 보기` } })
+      row.createEl("button", { text: item.label, cls: "mia-radar-name", attr: { "aria-label": `${item.label} 의미 보기` } })
         .addEventListener("click", () => showMeaning(keyword));
       row.createEl("span", { cls: "mia-muted", text: `기억률\u00a0${Math.round(item.averageRecall * 100)}% · 문제\u00a0${item.studied}/${item.total} 학습 · 잊음\u00a0${item.lapses}회 · 최근 못\u00a0암기\u00a0${item.again} · 애매\u00a0${item.hard}` });
       row.createEl("button", { text: "이 개념 학습", cls: "mia-radar-start" })
@@ -52,12 +49,16 @@ export function renderKeywords(ctx: StudyPageContext, root: HTMLElement): void {
   const sort = toolbar.createEl("select", { attr: { "aria-label": "키워드 정렬" } });
   sort.createEl("option", { text: "연결 문제 많은 순", attr: { value: "linked" } });
   sort.createEl("option", { text: "취약 순", attr: { value: "weak" } });
+  toolbar.createEl("button", { text: "키워드 추가", cls: "mod-cta" }).addEventListener("click", () => {
+    ctx.plugin.openKeywordEditor();
+  });
   const remembered = keywordViewState.get(ctx) ?? { query: "", sort: "linked" };
   keywordViewState.set(ctx, remembered);
   search.value = remembered.query;
   sort.value = remembered.sort === "weak" ? "weak" : "linked";
   const grid = root.createDiv({ cls: "mia-keyword-grid" });
   const renderGrid = () => {
+    const { keywordBuildUp } = ctx.plugin.studyUi.features;
     remembered.query = search.value;
     remembered.sort = sort.value;
     grid.empty();
@@ -73,12 +74,12 @@ export function renderKeywords(ctx: StudyPageContext, root: HTMLElement): void {
       const coreCount = links.filter(link => link.core).length;
       const subCount = links.filter(link => link.sub).length;
       const card = grid.createDiv({ cls: "mia-keyword" });
-      // 카드 전체 클릭과 같은 의미 보기를 키보드(Tab → Enter/Space)로도 열 수 있게 이름을 버튼 역할로 둔다.
       const titleRow = card.createDiv({ cls: "mia-card-title-row" });
       const title = titleRow.createEl("strong", {
         text: item.keyword.label,
         attr: { tabindex: "0", role: "button", "aria-label": `키워드 ${item.keyword.label} 의미 보기` },
       });
+      title.addEventListener("click", () => showMeaning(item));
       // 일반 버튼처럼 Enter는 누를 때, Space는 손을 뗄 때 연다(Space 누름은 화면 스크롤만 막는다).
       title.addEventListener("keydown", (event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
@@ -100,29 +101,31 @@ export function renderKeywords(ctx: StudyPageContext, root: HTMLElement): void {
         () => ctx.plugin.openKeywordEditor(editEntry),
         () => ctx.plugin.confirmDeleteKeyword(editEntry));
       card.createEl("span", { text: `${questions.length}문제 · 핵심 ${coreCount} · 보조 ${subCount}` });
-      card.addEventListener("click", () => showMeaning(item));
       const review = card.createEl("button", { text: "연결 문제 시험" });
       review.disabled = questions.length === 0;
-      review.addEventListener("click", (event) => {
-        event.stopPropagation();
+      review.addEventListener("click", () => {
         ctx.startReview(questions.map((question) => question.id));
       });
       const browse = card.createEl("button", { text: "연결 문제 암기" });
       browse.disabled = questions.length === 0;
-      browse.addEventListener("click", (event) => {
-        event.stopPropagation();
+      browse.addEventListener("click", () => {
         ctx.startReview(questions.map((question) => question.id), "browse");
       });
+      if (keywordBuildUp && ladderStageCount(questions) >= 2) {
+        const buildUp = card.createEl("button", { text: "정의→응용 빌드업", cls: "mia-keyword-buildup" });
+        buildUp.setAttr("aria-label", `${item.keyword.label} 연결 문제를 정의형부터 응용형까지 단계순으로 시험`);
+        buildUp.title = "정의 → 원리 → 비교·예외 → 계산·응용 순서로, 기한과 상관없이 모두 봅니다.";
+        buildUp.addEventListener("click", () => ctx.startFocusedReview(ladderOrder(questions).map((question) => question.id)));
+      }
       if (questions.length) {
         const details = card.createEl("details", { cls: "mia-keyword-questions" });
-        details.addEventListener("click", (event) => event.stopPropagation());
         details.createEl("summary", { text: "연결 문제 보기" });
         let rendered = false;
         details.addEventListener("toggle", () => {
           if (!details.open || rendered) return;
           rendered = true;
           for (const question of questions.slice(0, 300)) {
-            const questionButton = details.createEl("button");
+            const questionButton = details.createEl("button", { cls: "mia-keyword-question-link" });
             renderQuestionHeading(ctx, questionButton, question);
             questionButton.addEventListener("click", () => reportUiFailure(ctx.plugin.openQuestionDetail(question)));
           }

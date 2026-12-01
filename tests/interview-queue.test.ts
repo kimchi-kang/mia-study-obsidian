@@ -135,6 +135,17 @@ describe("면접 출제 큐", () => {
     expect(selectInterviewPool(pool, reviews, { scope: "filtered", questionIds: ["c", "a", "c", "missing"] })).toEqual([c, a]);
   });
 
+  it("망설인 문제 범위는 암기·애매로 25초 이상 걸린 문제만 낸다", () => {
+    const a = question("a"), b = question("b"), c = question("c");
+    const now = new Date("2026-01-01T00:00:00Z");
+    const reviews = {
+      a: fsrs.rate(undefined, Rating.Good, now, "a", 30_000),
+      b: fsrs.rate(undefined, Rating.Good, now, "b", 5_000),
+      c: fsrs.rate(undefined, Rating.Again, now, "c", 60_000),
+    };
+    expect(selectInterviewPool([a, b, c], reviews, { scope: "hesitant" })).toEqual([a]);
+  });
+
   it("직접 연결을 우선하고 마지막 질문의 키워드로 최대 묶음 길이까지 연계한다", () => {
     const keyword = { target: "노트/해안선.md#정의", label: "해안선", raw: "[[해안선]]" };
     const a = question("a", { followUpIds: ["b", "outside"], coreKeywords: [keyword] });

@@ -11,7 +11,8 @@ function normalizePath(path: string): string {
 }
 
 /** Split on commas between keywords, never inside a `[[target|label]]` link. */
-function splitKeywordInput(value: string): string[] {
+/** 쉼표로 키워드를 나눈다. [[링크]] 안의 쉼표는 나누지 않는다. */
+export function splitKeywordInput(value: string): string[] {
   const items: string[] = [];
   let depth = 0;
   let start = 0;

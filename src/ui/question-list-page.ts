@@ -70,6 +70,11 @@ function prefersReducedMotion(element: HTMLElement): boolean {
 }
 
 export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement, state: QuestionListState, editTarget: SessionEditTarget | null): void {
+  const { hesitationFilter } = ctx.plugin.studyUi.features;
+  if (!hesitationFilter && state.review === "hesitant") {
+    state.review = "all";
+    state.page = 0;
+  }
   // The list column and the detail side panel sit side by side on wide panes.
   const layout = scroller.createDiv({ cls: "mia-questions-layout" });
   const root = layout.createDiv({ cls: "mia-questions-main" });
@@ -90,10 +95,11 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
       selected.focus({ preventScroll: true });
     }
   }
-  const pageActions = root.createDiv({ cls: "mia-page-actions" });
+  const topbar = root.createDiv({ cls: "mia-questions-topbar" });
+  const statusChips = topbar.createDiv({ cls: "mia-status-chips" });
+  const pageActions = topbar.createDiv({ cls: "mia-page-actions" });
   pageActions.createEl("button", { text: "질문 추가", cls: "mod-cta" }).addEventListener("click", () =>
     openEditorWithNotice("질문 추가", () => ctx.plugin.openManagedQuestionEditor()));
-  const statusChips = root.createDiv({ cls: "mia-status-chips" });
   const filterPanel = root.createEl("details", { cls: "mia-filter-panel" });
   filterPanel.open = !Platform.isMobile;
   filterPanel.createEl("summary", { text: "검색·필터·정렬" });
@@ -119,9 +125,11 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
   const reviewOptions: Array<[ReviewFilter, string]> = [
     ["all", "전체 상태"], ["due", "오늘 복습"], ["new", "학습 전"],
     ["again", "못 암기"], ["hard", "애매"], ["good", "암기"], ["easy", "너무 쉬움"],
-    ["weak", "취약 문제"], ["leech", "자주 틀림"], ["stable", "기억 안정"], ["today", "오늘 평가"],
+    ["weak", "취약 문제"], ["leech", "자주 틀림"], ["hesitant", "떠올리기 지연"], ["stable", "기억 안정"], ["today", "오늘 평가"],
   ];
-  reviewOptions.forEach(([value, label]) => review.createEl("option", { text: label, value }));
+  for (const [value, label] of reviewOptions) {
+    if (value !== "hesitant" || hesitationFilter) review.createEl("option", { text: label, attr: { value } });
+  }
   review.value = state.review;
   const sort = toolbar.createEl("select", { attr: { "aria-label": "정렬" } });
   const sortOptions: Array<[QuestionSort, string]> = [
@@ -214,6 +222,9 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
   const actionOf = (target: EventTarget | null): string | null => {
     const element = target as HTMLElement | null;
     if (!element || !panel.contains(element)) return null;
+    // 상태 변경 접기 칸의 제목(summary, data-action="status-summary")도 기억해 다시 그린 뒤 그 자리로 돌려준다.
+    const summaryAction = element.closest?.<HTMLElement>("summary")?.dataset?.action;
+    if (summaryAction) return summaryAction;
     return element.closest?.<HTMLElement>("button")?.dataset.action ?? "title";
   };
   /**
@@ -231,14 +242,24 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
     const buttons = panelButtons();
     // Still loading (no controls yet): the render that finishes will restore focus itself.
     if (!buttons.length) return;
+    if (wanted === "status-summary") {
+      const summary = Array.from(panel.querySelectorAll<HTMLElement>("summary")).find((element) => element.dataset?.action === wanted);
+      (summary ?? title).focus({ preventScroll: true });
+      return;
+    }
     const target = buttons.find((button) => button.dataset.action === wanted);
     if (!target) { title.focus({ preventScroll: true }); return; }
-    if (!(target as HTMLButtonElement).disabled) { target.focus({ preventScroll: true }); return; }
-    const at = buttons.indexOf(target);
-    const nearest = buttons.map((button, index) => ({ button, distance: Math.abs(index - at) }))
-      .filter(({ button }) => !(button as HTMLButtonElement).disabled)
-      .sort((left, right) => left.distance - right.distance)[0]?.button;
-    (nearest ?? title).focus({ preventScroll: true });
+    let control = target;
+    if ((target as HTMLButtonElement).disabled) {
+      const at = buttons.indexOf(target);
+      control = buttons.map((button, index) => ({ button, distance: Math.abs(index - at) }))
+        .filter(({ button }) => !(button as HTMLButtonElement).disabled)
+        .sort((left, right) => left.distance - right.distance)[0]?.button ?? title;
+    }
+    // 다시 그리기 전에 사용하던 평가 버튼에 초점을 돌려줄 때만 접힌 칸을 연다.
+    const statusPanel = control.closest?.<HTMLDetailsElement>(".mia-detail-status-panel");
+    if (statusPanel) statusPanel.open = true;
+    control.focus({ preventScroll: true });
   };
   const rememberFocus = (event: Event) => { const action = actionOf(event.target); if (action) state.panelFocus = action; };
   panel.addEventListener("focusin", rememberFocus);
@@ -318,8 +339,8 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
         const actions = panel.querySelector<HTMLElement>(".mia-detail-actions");
         if (actions) fadeInElement(actions);
       }
-      if (body && state.panelScroll?.id === question.id) body.scrollTop = state.panelScroll.top;
       restorePanelFocus(title);
+      if (body && state.panelScroll?.id === question.id) body.scrollTop = state.panelScroll.top;
       restoreAfterDialog(component);
     } catch (error) {
       if (loadingTimer !== undefined) view?.clearTimeout(loadingTimer);

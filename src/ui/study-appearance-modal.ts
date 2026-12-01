@@ -1,11 +1,23 @@
 import { AUTO_QUESTION_SECONDS, AUTO_ANSWER_SECONDS, parseAutoAdvance } from "../core/study-automation";
+import type { StudyFeatures } from "../core/study-features";
 import { Modal, Notice, Setting } from "obsidian";
 import { NightPreference, NightScope, StudyAppearance, StudyUiStore } from "../services/study-ui-store";
 import { errorMessage } from "./error-message";
 import { labelToggle } from "./toggle-label";
 
+const FEATURE_OPTIONS = [
+  ["hesitationFilter", "떠올리기 지연 필터", "문제 목록의 떠올리기 지연 필터와 면접의 망설인 문제 범위를 표시합니다."],
+  ["targetPace", "목표일 페이스 안내", "목표일 카드에 학습 페이스 안내를 표시합니다."],
+  ["recallDraft", "백지 인출 초안 칸", "학습 카드에 핵심어 초안 칸과 정답 위 키워드 대조를 표시합니다."],
+  ["foundationLadder", "기초 문제 먼저 짚기", "정답을 본 뒤 연결된 기초 문제를 먼저 풀 수 있는 버튼을 표시합니다."],
+  ["keywordBuildUp", "키워드 빌드업 학습", "키워드 카드에 정의형부터 응용형까지 단계별로 학습하는 버튼을 표시합니다."],
+  ["compareView", "혼동 개념 나란히 비교", "이어볼 문제 미리보기에 현재 문제와 비교하는 버튼을 표시합니다."],
+] as const satisfies ReadonlyArray<readonly [keyof StudyFeatures, string, string]>;
+
 export class StudyAppearanceModal extends Modal {
   private draft!: StudyAppearance;
+  private draftFeatures!: StudyFeatures;
+  private initialFeatures!: StudyFeatures;
   private nightScope: NightScope = "app";
   private initialNightScope: NightScope = "app";
   private initial = "";
@@ -26,6 +38,8 @@ export class StudyAppearanceModal extends Modal {
     this.contentEl.empty();
     this.draft = this.store.appearance;
     this.initial = JSON.stringify(this.draft);
+    this.initialFeatures = this.store.features;
+    this.draftFeatures = { ...this.initialFeatures };
     this.nightScope = this.initialNightScope = this.store.night.nightScope;
     this.setTitle("보기 설정");
     this.modalEl.addClass("mia-appearance-modal", "mia-setting-controls");
@@ -69,6 +83,13 @@ export class StudyAppearanceModal extends Modal {
       dropdown.addOption("skip", "건너뛰기").addOption("again", "못 암기로 평가").setValue(this.draft.autoAnswerAction ?? "skip");
       dropdown.onChange(value => this.change({ autoAnswerAction: value === "again" ? "again" : "skip" }));
     });
+    const features = this.group("학습 보조 기능");
+    for (const [key, name, description] of FEATURE_OPTIONS) {
+      this.booleanToggle(features, name, `${description} 기본값은 켜짐입니다.`, this.draftFeatures[key], value => {
+        this.draftFeatures[key] = value;
+        this.updateSaveState();
+      });
+    }
     const night = new Setting(this.group("야간 모드")).setName("야간 모드를 Obsidian 전체에 적용")
       .setDesc("켜면 야간 버튼이 상단·하단 막대, 노트, 다른 창까지 적색으로 바꿉니다. 끄면 MIA 화면만 바꿉니다. 휴대폰 상태 표시줄과 키보드는 바꿀 수 없습니다. 기본값은 켜짐입니다.");
     const nightState = night.controlEl.createSpan({ cls: "mia-toggle-state", text: this.nightScope === "app" ? "켜짐" : "꺼짐" });
@@ -89,11 +110,17 @@ export class StudyAppearanceModal extends Modal {
     this.saveButton.disabled = true;
     this.saveButton.addEventListener("click", () => {
       try {
-        this.store.updateAppearance(this.draft);
+        if (this.initial !== JSON.stringify(this.draft)) {
+          this.store.updateAppearance(this.draft);
+          this.initial = JSON.stringify(this.draft);
+        }
         if (this.nightScope !== this.initialNightScope) {
           if (this.saveNight) this.saveNight({ nightScope: this.nightScope });
           else this.store.updateNight({ nightScope: this.nightScope });
+          this.initialNightScope = this.nightScope;
         }
+        const featurePatch = this.changedFeatures();
+        if (Object.keys(featurePatch).length) this.store.updateFeatures(featurePatch);
       }
       catch (error) { new Notice(`보기 설정 저장 실패: ${errorMessage(error)}`); return; }
       this.close();
@@ -109,13 +136,17 @@ export class StudyAppearanceModal extends Modal {
   }
 
   private toggle(parent: HTMLElement, key: "focus" | "swipeEnabled" | "answerTimer", name: string, description: string): void {
+    this.booleanToggle(parent, name, description, this.draft[key], value => this.change({ [key]: value }));
+  }
+
+  private booleanToggle(parent: HTMLElement, name: string, description: string, enabled: boolean, onChange: (value: boolean) => void): void {
     const row = new Setting(parent).setName(name).setDesc(description);
-    const state = row.controlEl.createSpan({ cls: "mia-toggle-state", text: this.draft[key] ? "켜짐" : "꺼짐" });
+    const state = row.controlEl.createSpan({ cls: "mia-toggle-state", text: enabled ? "켜짐" : "꺼짐" });
     state.setAttribute("aria-hidden", "true");
     row.addToggle(toggle => {
       labelToggle(toggle, name);
-      toggle.setValue(this.draft[key]).onChange(value => {
-        this.change({ [key]: value });
+      toggle.setValue(enabled).onChange(value => {
+        onChange(value);
         state.setText(value ? "켜짐" : "꺼짐");
       });
     });
@@ -123,7 +154,20 @@ export class StudyAppearanceModal extends Modal {
 
   private change(patch: Partial<StudyAppearance>): void {
     this.draft = { ...this.draft, ...patch };
-    const dirty = this.initial !== JSON.stringify(this.draft) || this.nightScope !== this.initialNightScope;
+    this.updateSaveState();
+  }
+
+  private changedFeatures(): Partial<StudyFeatures> {
+    const patch: Partial<StudyFeatures> = {};
+    for (const [key] of FEATURE_OPTIONS) {
+      if (this.initialFeatures[key] !== this.draftFeatures[key]) patch[key] = this.draftFeatures[key];
+    }
+    return patch;
+  }
+
+  private updateSaveState(): void {
+    const dirty = this.initial !== JSON.stringify(this.draft) || this.nightScope !== this.initialNightScope
+      || Object.keys(this.changedFeatures()).length > 0;
     if (this.saveButton) this.saveButton.disabled = !dirty;
     this.status?.setText(dirty ? "아직 저장하지 않은 변경사항이 있습니다." : "변경한 내용이 없습니다.");
   }

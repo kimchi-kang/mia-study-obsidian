@@ -4245,5 +4245,21 @@
         false
       ]
     ]
+  },
+  {
+    "context": [],
+    "selector": ".mia-view .mia-keyword-radar li > button.mia-radar-name:hover,\n.mia-view .mia-keyword-questions button.mia-keyword-question-link:hover",
+    "declarations": [
+      [
+        "color",
+        "var(--mia-accent-text)",
+        false
+      ],
+      [
+        "text-decoration",
+        "underline",
+        false
+      ]
+    ]
   }
 ]

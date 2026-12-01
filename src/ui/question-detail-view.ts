@@ -54,9 +54,7 @@ export interface QuestionDetailHooks {
 }
 
 /**
- * The question detail body: metadata, question, answer, keywords, direct
- * status change, history, related questions and the action bar. The modal
- * and the question-list side panel both render it, so behaviour cannot drift.
+ * 모달과 문제 목록의 상세 패널이 함께 쓰는 본문과 작업 버튼을 렌더링한다.
  */
 export class QuestionDetailView {
   private saving = false;
@@ -97,35 +95,6 @@ export class QuestionDetailView {
     this.renderKeywords(body, "핵심 키워드", question.coreKeywords);
     this.renderKeywords(body, "보조 키워드", question.subKeywords);
 
-    body.createEl("h3", { text: "현재 상태 변경" });
-    const status = body.createDiv({ cls: "mia-detail-status" });
-    const ratings = status.createDiv({ cls: "mia-ratings" });
-    for (const grade of [Rating.Again, Rating.Hard, Rating.Good, Rating.Easy] as StudyGrade[]) {
-      const button = ratings.createEl("button", { text: RATING_LABELS[grade] ?? String(grade) });
-      this.mutationButtons.push(button);
-      button.setAttribute("title", GRADE_HINTS[grade]);
-      button.dataset.action = `rate-${grade}`;
-      button.addEventListener("click", () => void this.perform(() => this.source.actions.rate(grade), "상태를 변경했습니다."));
-    }
-    const reset = status.createEl("button", { text: "학습 전으로 초기화", cls: "mia-source mia-detail-reset" });
-    reset.disabled = !review;
-    this.mutationButtons.push(reset);
-    reset.dataset.action = "reset";
-    reset.addEventListener("click", () => this.confirmReset());
-
-    const historyHeading = body.createEl("h3", { text: `복습 기록 ${review?.history.length ?? 0}회` });
-    historyHeading.createEl("small", { text: ` · 잊은 횟수 ${review?.card.lapses ?? 0}회`, cls: "mia-muted" });
-    if (isLeech(review)) {
-      historyHeading.createSpan({ text: "자주 틀림", cls: "mia-leech" });
-      body.createEl("p", { text: "문제를 나누거나 정답을 고쳐 보세요.", cls: "mia-muted" });
-    }
-    const history = body.createDiv({ cls: "mia-history" });
-    for (const entry of [...(review?.history ?? [])].reverse()) {
-      // ts-fsrs log.due is last_review || due, not the preceding scheduled due.
-      history.createDiv({ text: `${new Date(entry.review).toLocaleString("ko-KR")} · ${RATING_LABELS[entry.rating] ?? entry.rating} · 계산 기준 ${new Date(entry.due).toLocaleString("ko-KR")}${entry.answer_ms === undefined ? "" : ` · 떠올린 시간 ${formatAnswerDuration(entry.answer_ms)}`}` });
-    }
-    if (!review?.history.length) history.createEl("p", { text: "아직 복습 기록이 없습니다.", cls: "mia-muted" });
-
     body.createEl("h3", { text: "관련 질문" });
     const related = body.createDiv({ cls: "mia-related" });
     const { openRelated } = this.hooks;
@@ -144,6 +113,37 @@ export class QuestionDetailView {
       row.createSpan({ text: ` — ${recommendation.reasons.join(" · ")} (${recommendation.score}점)` });
     }
     if (!recommendations.length) related.createEl("p", { text: "추천할 관련 질문이 없습니다.", cls: "mia-muted" });
+
+    const card = review?.card;
+    const historyHeading = body.createEl("h3", { text: `복습 기록 ${review?.history.length ?? 0}회` });
+    historyHeading.createEl("small", { text: ` · 잊은 횟수 ${card?.lapses ?? 0}회`, cls: "mia-muted" });
+    if (card && isLeech(review)) {
+      historyHeading.createSpan({ text: "자주 틀림", cls: "mia-leech" });
+      body.createEl("p", { text: "문제를 나누거나 정답을 고쳐 보세요.", cls: "mia-muted" });
+    }
+    const history = body.createDiv({ cls: "mia-history" });
+    for (const entry of [...(review?.history ?? [])].reverse()) {
+      // ts-fsrs의 log.due는 last_review가 있으면 그 값, 없으면 due를 사용한다.
+      history.createDiv({ text: `${new Date(entry.review).toLocaleString("ko-KR")} · ${RATING_LABELS[entry.rating] ?? entry.rating} · 계산 기준 ${new Date(entry.due).toLocaleString("ko-KR")}${entry.answer_ms === undefined ? "" : ` · 떠올린 시간 ${formatAnswerDuration(entry.answer_ms)}`}` });
+    }
+    if (!review?.history.length) history.createEl("p", { text: "아직 복습 기록이 없습니다.", cls: "mia-muted" });
+
+    const statusPanel = body.createEl("details", { cls: "mia-detail-status-panel" });
+    statusPanel.createEl("summary", { text: "현재 상태 변경 · 초기화" }).dataset.action = "status-summary";
+    const status = statusPanel.createDiv({ cls: "mia-detail-status" });
+    const ratings = status.createDiv({ cls: "mia-ratings" });
+    for (const grade of [Rating.Again, Rating.Hard, Rating.Good, Rating.Easy] as StudyGrade[]) {
+      const button = ratings.createEl("button", { text: RATING_LABELS[grade] ?? String(grade) });
+      this.mutationButtons.push(button);
+      button.setAttribute("title", GRADE_HINTS[grade]);
+      button.dataset.action = `rate-${grade}`;
+      button.addEventListener("click", () => void this.perform(() => this.source.actions.rate(grade), "상태를 변경했습니다."));
+    }
+    const reset = status.createEl("button", { text: "학습 전으로 초기화", cls: "mia-source mia-detail-reset" });
+    reset.disabled = !review;
+    this.mutationButtons.push(reset);
+    reset.dataset.action = "reset";
+    reset.addEventListener("click", () => this.confirmReset());
 
     // Same names and places on every screen: 학습 first, 편집 · 연결 in the middle, 삭제 last.
     const controls = parent.createDiv({ cls: "mia-inline-actions mia-detail-actions" });

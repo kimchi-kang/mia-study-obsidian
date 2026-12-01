@@ -131,6 +131,20 @@ describe("면접 세션", () => {
     }
   });
 
+  it("리뷰는 맨 위 고정 줄에 재생 막대와 다시 연습을 두고, 그 아래 질문과 모범답안을 놓는다", async () => {
+    const { session, doc, key } = fixture(null);
+    await session.whenIdle();
+    key("Enter"); await session.whenIdle();
+    key("Enter"); await session.whenIdle();
+    key("Enter");
+    const body = doc.querySelector(".mia-interview-review");
+    const children = [...body.children].map(child => child.className);
+    expect(children).toEqual(["mia-interview-review-controls", "mia-interview-question", "mia-interview-answer"]);
+    const controls = body.querySelector(".mia-interview-review-controls");
+    expect(controls.querySelector(".mia-interview-player")).not.toBeNull();
+    expect(controls.querySelector('button[data-action="toggle-retry"]')).not.toBeNull();
+  });
+
   it("실전에는 정답을 숨기고 추가 질문을 출제한 뒤 첫 질문부터 리뷰한다", async () => {
     const { session, doc, key } = fixture(null, { linkMode: "manual-followup", followUps: ["c"] });
     expect(doc.querySelector(".mia-interview-overlay").textContent).not.toContain("정답");

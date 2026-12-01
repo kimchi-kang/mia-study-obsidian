@@ -1,6 +1,6 @@
 import { renderCardManagementMenu } from "./card-management-menu";
 import type { TargetDate } from "../core/models";
-import { forecastReviews, MAX_TARGET_DATES, summarizeTargetDates, type TargetDateSummary } from "../core/target-dates";
+import { forecastReviews, MAX_TARGET_DATES, summarizeTargetDates, targetPace, type TargetDateSummary } from "../core/target-dates";
 import { ConfirmDeleteModal } from "./manage-modals";
 import { dialogKey } from "./modal-open-guard";
 import type { StudyPageContext } from "./study-page-context";
@@ -75,8 +75,22 @@ function renderTargetCard(ctx: StudyPageContext, root: HTMLElement, item: Target
   renderCardManagementMenu(titleRow, target.label, "편집", () => openTargetEditor(ctx, target), () => confirmTargetRemoval(ctx, target));
   card.createEl("p", { text: `${target.date} · ${daysLabel(item.daysUntil)} · ${target.subjects?.join(", ") || "전체 과목"} · ${item.total}문제` });
   card.createEl("p", { text: `예상 평균 기억률\u00a0${targetRecallLabel(item.averageRecall)} · 위험 문제\u00a0${item.risks.length}개 · 학습\u00a0전\u00a0${item.unstudied}개` });
+  if (ctx.plugin.studyUi.features.targetPace) {
+    renderTargetPace(card, item, ctx.plugin.store.settings.studyManagement.newCardsPerDay);
+  }
   const actions = card.createDiv({ cls: "mia-inline-actions" });
   riskButton(ctx, actions, item);
+}
+
+/** 학습 전 문제를 D-2까지 다 보려면 하루 몇 개가 필요한지 한 줄로 알려 준다. 설정은 바꾸지 않는다. */
+export function renderTargetPace(card: HTMLElement, item: TargetDateSummary, newCardsPerDay: number): void {
+  const pace = targetPace(item.unstudied, item.daysUntil, newCardsPerDay);
+  if (!pace) return;
+  const limit = Math.max(0, Math.floor(newCardsPerDay) || 0);
+  const text = pace.leftover > 0
+    ? `주의: 지금 하루 새 문제 상한(${limit}개)으로는 ${pace.deadline}까지 학습\u00a0전\u00a0${pace.leftover}문제가 남습니다. 하루 ${pace.perDay}개가 필요합니다.`
+    : `권장 페이스: 하루 새 문제 ${pace.perDay}개면 ${pace.deadline}까지 학습 전 문제를 모두 봅니다 (지금 상한 하루 ${limit}개).`;
+  card.createEl("p", { text, cls: pace.leftover > 0 ? "mia-target-pace is-short" : "mia-target-pace" });
 }
 
 export function renderTargetDates(ctx: StudyPageContext, root: HTMLElement, items: TargetDateSummary[], retention: number): void {

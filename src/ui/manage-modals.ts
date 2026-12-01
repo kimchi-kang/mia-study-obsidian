@@ -1,6 +1,7 @@
 import { renderQuestionTitle } from "./question-title";
 import { App, Component, Modal, Notice, Setting, type TextComponent } from "obsidian";
 import { keywordReferencesFromInput } from "../core/keyword-path";
+import { applyKeywordSuggestion, keywordSuggestions } from "../core/keyword-suggest";
 import type { ManagedQuestionDraft } from "../core/managed-question";
 import { QUESTION_TYPES, KeywordReference, QuestionRecord, QuestionType } from "../core/models";
 import { MAX_FOLLOW_UPS, questionBlockLink } from "../core/follow-up";
@@ -52,6 +53,55 @@ interface MeaningEdit {
   value?: string;
   loading?: Promise<void>;
   input?: HTMLTextAreaElement;
+}
+
+function attachKeywordSuggestions(control: HTMLElement, input: HTMLInputElement, label: string, names: readonly string[]): void {
+  input.setAttribute("aria-label", label);
+  const list = control.createDiv({ cls: "mia-keyword-suggest", attr: { role: "listbox", "aria-label": `${label} 추천` } });
+  list.hidden = true;
+
+  const hide = () => {
+    list.empty();
+    list.hidden = true;
+  };
+  input.addEventListener("input", () => {
+    const suggestions = keywordSuggestions(input.value, names);
+    list.empty();
+    for (const name of suggestions) {
+      const button = list.createEl("button", { text: name, attr: { type: "button", role: "option" } });
+      button.addEventListener("mousedown", (event) => event.preventDefault());
+      button.addEventListener("click", () => {
+        input.value = applyKeywordSuggestion(input.value, name);
+        const Event = input.ownerDocument.defaultView!.Event;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        hide();
+        input.focus();
+      });
+    }
+    list.hidden = suggestions.length === 0;
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || list.hidden || event.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    hide();
+  });
+  // 키보드(Tab)로 후보에 들어가는 경우에는 닫지 않고, 입력칸과 목록 밖으로 포커스가 나가면 닫는다.
+  const leaving = (event: FocusEvent) => {
+    const next = event.relatedTarget as Node | null;
+    if (next && (next === input || list.contains(next))) return;
+    hide();
+  };
+  input.addEventListener("blur", leaving);
+  list.addEventListener("focusout", leaving);
+  list.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    hide();
+    input.focus();
+  });
 }
 
 export class SubjectEditorModal extends KeyboardAwareModal {
@@ -150,12 +200,23 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
       dropdown.setValue(this.type).onChange((value) => { this.type = value as QuestionType; });
     });
     const meaningFields: Array<{ parent: HTMLElement; names: () => string }> = [];
+    // 후보는 그대로 넣었을 때 같은 노트를 가리키는 표기로 준다. 이름만 넣으면 키워드 폴더 기준으로 다른 노트가 되는
+    // 별칭·경로 키워드는 원래 링크 표기([[경로|이름]])를 넣는다.
+    const keywordNames = this.availableQuestions.flatMap(({ coreKeywords, subKeywords }) =>
+      [...coreKeywords, ...subKeywords].map(({ label, target, raw }) => {
+        const name = label ?? target;
+        try {
+          if (keywordReferencesFromInput(name, this.keywordFolder)[0]?.target === target) return name;
+        } catch { /* 링크 특수문자가 든 이름은 원래 표기로 */ }
+        return raw ?? name;
+      }));
     const keywordSetting = (name: string, description: string, configure: (text: TextComponent) => void, names: () => string) => {
       const setting = new Setting(this.contentEl).setName(name).setDesc(description);
       const parent = this.contentEl.createDiv({ cls: "mia-keyword-meanings" });
       meaningFields.push({ parent, names });
       setting.addText(text => {
         configure(text);
+        attachKeywordSuggestions(setting.controlEl, text.inputEl, name, keywordNames);
         let renderedNames = names();
         text.inputEl.addEventListener("blur", () => {
           if (names() === renderedNames) return;
@@ -214,7 +275,7 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
           status.addClass("mia-warning");
           status.setText(`${missing} 입력 내용은 유지됩니다.`);
           // 저장 줄은 화면 아래에 붙어 있어 폼 위쪽에서 눌러도 안내 문구가 보이도록 가져온다.
-          status.scrollIntoView({ block: "center" });
+          status.scrollIntoView?.({ block: "center" });
           return;
         }
         this.saving = true;
@@ -223,7 +284,7 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
         for (const { element } of controls) element.disabled = true;
         button.setDisabled(true).setButtonText("저장 중…");
         status.setText("질문을 저장하고 있습니다…");
-        button.buttonEl.scrollIntoView({ block: "nearest" });
+        button.buttonEl.scrollIntoView?.({ block: "nearest" });
         const keywords = [...coreKeywords, ...subKeywords];
         const pending = keywords.flatMap(({ target }) => {
           const edit = this.meaningEdits.get(target);
@@ -249,7 +310,7 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
         this.saving = false;
         for (const { element, disabled } of controls) element.disabled = disabled;
         button.setDisabled(false).setButtonText("저장");
-        button.buttonEl.scrollIntoView({ block: "nearest" });
+        button.buttonEl.scrollIntoView?.({ block: "nearest" });
       }
     }));
   }

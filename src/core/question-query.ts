@@ -3,7 +3,7 @@ import { Rating, State } from "ts-fsrs";
 import { FsrsService } from "./fsrs-service";
 import { QuestionRecord, QuestionReviewState, QuestionType } from "./models";
 
-export type ReviewFilter = "all" | "due" | "new" | "again" | "hard" | "good" | "easy" | "weak" | "leech" | "stable" | "today";
+export type ReviewFilter = "all" | "due" | "new" | "again" | "hard" | "good" | "easy" | "weak" | "leech" | "stable" | "today" | "hesitant";
 export type QuestionSort = "review" | "title" | "subject" | "type" | "created" | "updated" | "weak" | "ambiguous";
 
 export interface QuestionQuery {
@@ -46,6 +46,16 @@ export function hasWeakRating(review: QuestionReviewState | undefined): boolean 
   return review?.lastRating === Rating.Again || review?.lastRating === Rating.Hard;
 }
 
+/** 맞혔지만(암기·애매) 떠올리는 데 이만큼 이상 걸린 문제를 '망설임'으로 본다. */
+export const HESITATION_MS = 25_000;
+
+/** 마지막 평가가 암기·애매이고 그때 떠올린 시간이 HESITATION_MS 이상이면 참. 일정 계산과는 무관한 표시용 판정이다. */
+export function isHesitant(review: QuestionReviewState | undefined): boolean {
+  const last = review?.history.at(-1);
+  if (!last || (last.rating !== Rating.Good && last.rating !== Rating.Hard)) return false;
+  return typeof last.answer_ms === "number" && Number.isFinite(last.answer_ms) && last.answer_ms >= HESITATION_MS;
+}
+
 function matchesReview(
   filter: ReviewFilter,
   review: QuestionReviewState | undefined,
@@ -54,6 +64,7 @@ function matchesReview(
 ): boolean {
   if (filter === "leech") return isLeech(review);
   if (filter === "all") return true;
+  if (filter === "hesitant") return isHesitant(review);
   if (filter === "due") return fsrsService.isDue(review, now);
   if (filter === "new") return fsrsService.isNew(review);
   if (filter === "stable") return fsrsService.isStable(review, now);

@@ -1,12 +1,12 @@
 import type { FsrsService } from "./fsrs-service";
 import type { QuestionRecord, QuestionReviewState } from "./models";
-import { hasWeakRating } from "./question-query";
+import { hasWeakRating, isHesitant } from "./question-query";
 import { COMMON_KEYWORDS, recommendQuestions, RecommendationInternals, type QuestionRecommendation } from "./recommendation-engine";
 import { withoutSourceAttribution } from "./source-attribution";
 import { isLeech } from "./study-automation";
 
 export type InterviewQuestion = QuestionRecord & { id: string };
-export type InterviewScope = "all" | "weak" | "leech" | "subject" | "filtered";
+export type InterviewScope = "all" | "weak" | "leech" | "hesitant" | "subject" | "filtered";
 export type InterviewLinkMode = "auto-chain" | "manual-followup" | "random";
 
 export interface InterviewLinkMeta {
@@ -116,6 +116,7 @@ export function selectInterviewPool(
     case "all": return [...questions];
     case "weak": return questions.filter(({ id }) => hasWeakRating(reviews[id]));
     case "leech": return questions.filter(({ id }) => isLeech(reviews[id]));
+    case "hesitant": return questions.filter(({ id }) => isHesitant(reviews[id]));
     case "subject": return questions.filter(({ subject }) => subject === config.subject);
     case "filtered": {
       const byId = new Map(questions.map(question => [question.id, question]));

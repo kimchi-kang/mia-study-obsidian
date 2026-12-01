@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Rating } from "ts-fsrs";
 import { FsrsService } from "../src/core/fsrs-service";
 import { QuestionRecord } from "../src/core/models";
-import { queryQuestions } from "../src/core/question-query";
+import { HESITATION_MS, isHesitant, queryQuestions } from "../src/core/question-query";
 
 const fsrs = new FsrsService({ targetRetention: 0.9, maximumIntervalDays: 36500 });
 
@@ -67,4 +67,32 @@ it("selects leeches independently of last grade, without changing other review f
   const base={text:"",subject:"all",questionType:"all" as const,keyword:"",sort:"title" as const};
   expect(queryQuestions(questions,{leech,weak},fsrs,{...base,review:"leech"}).map(q=>q.id)).toEqual(["leech"]);
   expect(queryQuestions(questions,{leech,weak},fsrs,{...base,review:"weak"}).map(q=>q.id)).toEqual(["weak"]);
+});
+
+describe("망설임(떠올리기 지연) 판정", () => {
+  const at = new Date("2026-08-01T00:00:00.000Z");
+  const rated = (grade: Rating, answerMs?: number) => fsrs.rate(undefined, grade as never, at, "", answerMs);
+
+  it("암기·애매이면서 25초 이상 걸린 마지막 평가만 망설임으로 본다", () => {
+    expect(isHesitant(rated(Rating.Good, HESITATION_MS))).toBe(true);
+    expect(isHesitant(rated(Rating.Hard, 40_000))).toBe(true);
+    expect(isHesitant(rated(Rating.Good, HESITATION_MS - 1))).toBe(false);
+    expect(isHesitant(rated(Rating.Again, 60_000))).toBe(false);
+    expect(isHesitant(rated(Rating.Easy, 60_000))).toBe(false);
+    expect(isHesitant(rated(Rating.Good))).toBe(false);
+    expect(isHesitant(undefined)).toBe(false);
+  });
+
+  it("이전 평가가 느렸어도 마지막 평가가 빠르면 제외한다", () => {
+    const slow = rated(Rating.Good, 50_000);
+    const fast = fsrs.rate(slow, Rating.Good as never, new Date("2026-08-05T00:00:00.000Z"), "", 3_000);
+    expect(isHesitant(fast)).toBe(false);
+  });
+
+  it("문제 목록 필터 hesitant로 고른다", () => {
+    const base = { text: "", subject: "all", questionType: "all" as const, keyword: "", sort: "title" as const, review: "hesitant" as const };
+    const reviews = { slow: rated(Rating.Good, 30_000), quick: rated(Rating.Good, 4_000) };
+    expect(queryQuestions([question("quick"), question("slow"), question("fresh")], reviews, fsrs, base).map(item => item.id))
+      .toEqual(["slow"]);
+  });
 });

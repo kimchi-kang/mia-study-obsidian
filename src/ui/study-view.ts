@@ -32,6 +32,8 @@ import { activeTabIndex, animateProgressFill, bindDetailsReveal, fadeInRouteCont
 import { requestPluginUpdate } from "./plugin-update";
 import type { StudyPageContext } from "./study-page-context";
 import { openInterviewSetup } from "./interview-overlay";
+import { keywordCoverage, type KeywordCoverageItem } from "../core/recall-coverage";
+import { foundationQuestions } from "../core/question-ladder";
 
 export const MIA_VIEW_TYPE = "mia-study-view";
 
@@ -68,6 +70,9 @@ export class MiaStudyView extends ItemView {
   private queueIndex = 0;
   private lastStudyCard: { index: number; id: string; ratio: number } | null = null;
   private answerVisible = false;
+  /** 백지 인출 초안. 카드 위치별로 메모리에만 두고 파일·설정에는 저장하지 않는다. */
+  private readonly recallDrafts = new Map<string, string>();
+  private recallDraftOpen = false;
   /** 정답 보기를 막 누른 직후 한 번만 펼침 동작을 보여 준다. */
   private answerRevealPending = false;
   private readonly navGlide = new NavGlideScheduler();
@@ -275,7 +280,7 @@ export class MiaStudyView extends ItemView {
     this.sessionStartedAt = Date.now();
     this.resetAnswerClock();
     this.sessionBaselines.clear();
-    this.sessionAttempts.clear();
+    this.sessionAttempts.clear(); this.recallDrafts.clear();
     this.sessionGrades.clear();
     this.sessionSkipped.clear();
     this.resultShown = false;
@@ -332,7 +337,7 @@ export class MiaStudyView extends ItemView {
       this.lastRated = null;
       this.sessionSavedStates.clear();
       this.sessionBaselines.clear();
-      this.sessionAttempts.clear();
+      this.sessionAttempts.clear(); this.recallDrafts.clear();
       this.sessionGrades.clear();
       this.sessionSkipped.clear();
       this.sessionSeed = [...new Set(next.queue)];
@@ -544,7 +549,7 @@ export class MiaStudyView extends ItemView {
       this.blockedSelection = null;
       if (!sameSession) {
         this.focusedReview = false;
-        this.lastRated = null; this.sessionBaselines.clear(); this.sessionAttempts.clear();
+        this.lastRated = null; this.sessionBaselines.clear(); this.sessionAttempts.clear(); this.recallDrafts.clear();
         this.sessionGrades.clear(); this.sessionSkipped.clear(); this.sessionStartedAt = Date.now();
         if (saved.sessionMode === "recall") this.restoreSessionSummary(saved.sessionSummary, queue);
         this.sessionSkipped = new Set(saved.skipped.filter(exists));
@@ -608,6 +613,12 @@ export class MiaStudyView extends ItemView {
       this.sessionGrades.set(id, grade);
       this.sessionSkipped.delete(id);
     }
+  }
+
+  /** 학습 보조 기능을 켜고 끈 경우에는 이미 그려진 버튼·입력칸이 바뀌도록 화면을 다시 그린다. */
+  private applyAppearanceChange(featuresBefore: string): void {
+    this.refreshAppearance();
+    if (!this.closed && JSON.stringify(this.plugin.studyUi.features) !== featuresBefore) this.render();
   }
 
   private refreshAppearance(): void {
@@ -774,7 +785,10 @@ export class MiaStudyView extends ItemView {
     const settingsButtons = title.createDiv({ cls: "mia-settings-buttons" });
     this.headerButton(settingsButtons, "학습 설정", "mia-learning-button", "settings").addEventListener("click", () => this.openStudySettings());
     const appearance = this.headerButton(settingsButtons, "보기 설정", "mia-appearance-button", "type");
-    appearance.addEventListener("click", () => this.plugin.modalOpenGuard.open(dialogKey("study-appearance-settings"), () => new StudyAppearanceModal(this.app, this.plugin.studyUi, () => this.refreshAppearance(), () => this.restoreSettingsFocus(".mia-appearance-button"), patch => this.plugin.updateNightMode(patch))));
+    appearance.addEventListener("click", () => this.plugin.modalOpenGuard.open(dialogKey("study-appearance-settings"), () => {
+      const featuresBefore = JSON.stringify(this.plugin.studyUi.features);
+      return new StudyAppearanceModal(this.app, this.plugin.studyUi, () => this.applyAppearanceChange(featuresBefore), () => this.restoreSettingsFocus(".mia-appearance-button"), patch => this.plugin.updateNightMode(patch));
+    }));
     const night = this.headerButton(settingsButtons, "야간", "mia-night-button", "moon", "적색 야간 모드");
     night.setAttr("aria-pressed", String(this.plugin.studyUi.night.nightMode));
     night.addEventListener("click", () => { this.plugin.updateNightMode({ nightMode: !this.plugin.studyUi.night.nightMode }); });
@@ -1064,8 +1078,10 @@ export class MiaStudyView extends ItemView {
       const prompt = questionSection.createDiv({ cls: "mia-markdown" });
       this.readingRenders.push(MarkdownRenderer.render(this.app, withoutSourceAttribution(question.questionMarkdown), prompt, question.filePath, this.renderComponent ?? this));
     }
+    const { recallDraft, foundationLadder } = this.plugin.studyUi.features;
     if (!this.answerVisible) {
       questionSection.createEl("p", { text: "답을 먼저 떠올린 뒤 정답을 확인해 보세요.", cls: "mia-recall-prompt" });
+      if (!this.readOnlyBrowse && recallDraft) this.renderRecallDraft(questionSection, `${this.queueIndex}:${question.id}`);
       const dock = root.createDiv({ cls: "mia-study-dock" });
       const actions = dock.createDiv({ cls: "mia-study-actions" });
       const reveal = actions.createEl("button", { text: "정답 보기", cls: "mod-cta mia-reveal" });
@@ -1078,10 +1094,12 @@ export class MiaStudyView extends ItemView {
     }
     if (this.answerEnter) card.addClass("mia-answer-enter");
     const answerSection = card.createDiv({ cls: "mia-answer-section" });
+    if (!this.readOnlyBrowse && recallDraft) this.renderRecallCoverage(answerSection, `${this.queueIndex}:${question.id}`, question);
     answerSection.createDiv({ text: "모범 답안", cls: "mia-card-label" });
     const answer = answerSection.createDiv({ cls: "mia-markdown mia-answer" });
     this.readingRenders.push(MarkdownRenderer.render(this.app, withoutSourceAttribution(question.answerMarkdown), answer, question.filePath, this.renderComponent ?? this));
     if (!this.readOnlyBrowse) {
+      if (foundationLadder) this.renderFoundationLadder(card, question);
       const concepts = card.createEl("details", { cls: "mia-study-concepts" });
       concepts.createEl("summary", { text: `핵심 개념 확인 · ${question.coreKeywords.length + question.subKeywords.length}개` });
       this.renderKeywordSection(concepts, "핵심 키워드", question.coreKeywords, question.filePath);
@@ -1109,7 +1127,7 @@ export class MiaStudyView extends ItemView {
               if (this.route !== "study" || this.queueIndex !== position) return;
               const currentLayout = this.contentEl.querySelector<HTMLElement>(".mia-study-layout");
               if (currentLayout) currentLayout.scrollTop = top;
-            });
+            }, question);
           });
           const included = this.queue.includes(registered.id);
           const reviewingHistory = [...this.sessionAttempts.keys()].some((index) => index > this.queueIndex);
@@ -1233,6 +1251,104 @@ export class MiaStudyView extends ItemView {
       button.setAttr("aria-label", `${keyword.label} 의미 보기`);
       button.addEventListener("click", () => this.plugin.showKeywordMeaning(keyword.target, keyword.label, sourcePath));
     }
+  }
+
+  /** 계산·응용·예외형 문제에서 같은 핵심 키워드의 정의형·원리형 문제를 다음 순서로 끼워 넣는 버튼. */
+  private renderFoundationLadder(parent: HTMLElement, question: QuestionRecord & { id: string }): void {
+    const foundations = foundationQuestions(question, this.plugin.index.registered);
+    if (!foundations.length) return;
+    const pending = foundations.filter(item => !this.queue.includes(item.id));
+    const ladder = parent.createDiv({ cls: "mia-ladder" });
+    const button = ladder.createEl("button", {
+      text: pending.length ? `기초 정의·원리 먼저 짚기 (${pending.length}문제)` : "기초 정의·원리 문제가 이미 학습에 포함됨",
+      cls: "mia-ladder-button",
+    });
+    button.disabled = !pending.length || this.isMutatingReview;
+    button.title = foundations.map(item => `${item.questionType} · ${item.heading}`).join("\n");
+    button.addEventListener("click", () => this.insertFoundationQuestions(pending.map(item => item.id)));
+  }
+
+  /** 추천 문제의 `다음 순서에 추가`와 같은 규칙으로 여러 문제를 차례대로 끼워 넣는다. */
+  private insertFoundationQuestions(ids: string[]): void {
+    if (this.reviewSavePending()) return;
+    const fresh = [...new Set(ids)].filter(id => !this.queue.includes(id) && this.plugin.index.questionById(id));
+    if (!fresh.length) return;
+    const reviewingHistory = [...this.sessionAttempts.keys()].some((index) => index > this.queueIndex);
+    let insertionIndex = reviewingHistory ? this.queue.length : this.queueIndex + 1;
+    for (const id of fresh) {
+      this.queue.splice(insertionIndex, 0, id);
+      if (this.lastRated) {
+        // 취소하면 평가는 되돌아가도 직접 넣은 문제는 고른 순서에 남는다.
+        const snapshot = this.lastRated.queueBefore;
+        const nextAnchor = this.queue.slice(insertionIndex + 1).find((queued) => snapshot.includes(queued));
+        snapshot.splice(nextAnchor === undefined ? snapshot.length : snapshot.indexOf(nextAnchor), 0, id);
+      }
+      insertionIndex += 1;
+    }
+    this.sessionSeed = [...new Set([...this.sessionSeed, ...fresh])];
+    this.app.workspace.requestSaveLayout();
+    this.saveStudyPosition();
+    new Notice(reviewingHistory
+      ? `기초 문제 ${fresh.length}개를 현재 학습의 마지막 순서에 추가했습니다.`
+      : `기초 문제 ${fresh.length}개를 다음 순서에 추가했습니다.`);
+    this.render();
+  }
+
+  /** 정답을 보기 전에 떠오르는 핵심어·식을 적어 보는 칸. 메모리에만 두고 저장하지 않는다. */
+  private renderRecallDraft(parent: HTMLElement, key: string): void {
+    const details = parent.createEl("details", { cls: "mia-recall-draft" });
+    details.open = this.recallDraftOpen || Boolean(this.recallDrafts.get(key));
+    const summary = details.createEl("summary", { text: "생각나는 핵심어 적어 보기" });
+    // 다시 그릴 때 펼침 상태가 복원되며 생기는 toggle에서는 포커스를 옮기지 않는다(휴대폰 키보드가 카드마다 뜨지 않게).
+    let userToggled = false;
+    summary.addEventListener("click", () => { userToggled = true; });
+    const input = details.createEl("textarea", { cls: "mia-recall-draft-input" });
+    input.setAttr("aria-label", "백지 인출 초안");
+    input.setAttr("placeholder", "떠오르는 핵심어·식을 적고 정답을 확인하세요. 저장되지 않습니다.");
+    input.setAttr("aria-keyshortcuts", "Control+Enter Meta+Enter");
+    input.rows = 3;
+    input.value = this.recallDrafts.get(key) ?? "";
+    input.addEventListener("input", () => {
+      if (input.value) this.recallDrafts.set(key, input.value);
+      else this.recallDrafts.delete(key);
+    });
+    input.addEventListener("keydown", event => {
+      if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.isComposing) return;
+      event.preventDefault();
+      this.revealAnswer();
+    });
+    details.addEventListener("toggle", () => {
+      this.recallDraftOpen = details.open;
+      if (userToggled && details.open) input.focus({ preventScroll: true });
+      userToggled = false;
+    });
+    details.createEl("p", { text: "Ctrl·⌘+Enter로 정답 보기. 정답을 열면 적은 내용을 이 문제의 키워드와 대조합니다.", cls: "mia-muted" });
+  }
+
+  /** 초안에 핵심·보조 키워드가 들어 있는지 정답 위에 보여 준다. */
+  private renderRecallCoverage(parent: HTMLElement, key: string, question: QuestionRecord): void {
+    const draft = this.recallDrafts.get(key) ?? "";
+    const coverage = keywordCoverage(draft, question.coreKeywords, question.subKeywords);
+    if (!draft.trim()) return;
+    const box = parent.createDiv({ cls: "mia-recall-coverage" });
+    box.setAttr("role", "group");
+    box.setAttr("aria-label", "초안 키워드 대조");
+    const chips = (title: string, items: KeywordCoverageItem[]) => {
+      if (!items.length) return;
+      const row = box.createDiv({ cls: "mia-recall-coverage-row" });
+      row.createEl("strong", { text: `${title} ${items.filter(item => item.hit).length}/${items.length} 포함` });
+      const list = row.createDiv({ cls: "mia-recall-coverage-chips" });
+      for (const item of items) {
+        list.createSpan({ text: `${item.hit ? "✓" : "✗"} ${item.label}`, cls: item.hit ? "mia-recall-hit" : "mia-recall-miss" });
+      }
+    };
+    if (coverage) {
+      chips("핵심 키워드", coverage.core);
+      chips("보조 키워드", coverage.sub);
+    } else box.createDiv({ text: "이 문제에는 대조할 키워드가 없습니다.", cls: "mia-muted" });
+    const mine = box.createEl("details", { cls: "mia-recall-draft-view" });
+    mine.createEl("summary", { text: "내 초안 보기" });
+    mine.createEl("p", { text: draft, cls: "mia-recall-draft-text" });
   }
 
   private revealAnswer(): void {

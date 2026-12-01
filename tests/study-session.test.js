@@ -1545,7 +1545,7 @@ describe("resume and related question math headings", () => {
     ui.view.startReview(["q"]); await ui.button("정답 보기").click();
     expect(render.mock.calls.some(c => c[1] === "$F=qvB$" && c[2].tag === "strong" && c[3] === "bank.md")).toBe(true);
     await ui.button("$F=qvB$").click();
-    expect(ui.plugin.openQuestionPreview).toHaveBeenCalledWith(expect.objectContaining({ id: "related" }), expect.any(Function));
+    expect(ui.plugin.openQuestionPreview).toHaveBeenCalledWith(expect.objectContaining({ id: "related" }), expect.any(Function), expect.objectContaining({ id: "q" }));
   });
 });
 
@@ -2337,6 +2337,15 @@ describe("question detail side panel", () => {
     expect(ui.view.questionList.panelFocus).toBe("rate-3");
     ui.view.render(); ui.attach(); await vi.runAllTimersAsync();
     expect(panelOf(ui).find("암기", true).focused).toBe(true);
+  });
+  it("returns focus to the status-change summary after a re-render", async () => {
+    const ui = panelSetup(1280);
+    await ui.row().click(); await vi.runAllTimersAsync();
+    const summaryOf = node => node.tag === "summary" ? node : node.children.map(summaryOf).find(Boolean);
+    panelOf(ui).handlers.get("pointerdown")({ target: summaryOf(panelOf(ui)) });
+    expect(ui.view.questionList.panelFocus).toBe("status-summary");
+    ui.view.render(); ui.attach(); await vi.runAllTimersAsync();
+    expect(summaryOf(panelOf(ui)).focused).toBe(true);
   });
   it("hands focus to the nearest enabled control when the remembered one is disabled", async () => {
     const ui = panelSetup(1280);

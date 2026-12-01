@@ -44,6 +44,37 @@ export interface TargetDateSummary {
   risks: Array<{ id: string; recall: number }>;
 }
 
+/** 목표일 이틀 전까지 학습 전 문제를 다 보도록 잡는 여유 일수. */
+export const TARGET_PACE_BUFFER_DAYS = 2;
+
+export interface TargetPace {
+  /** "D-2" 또는 목표일이 가까우면 "목표일". */
+  deadline: string;
+  /** 오늘부터 마감일까지(양 끝 포함) 남은 학습일 수. */
+  days: number;
+  /** 하루에 봐야 하는 새 문제 수. */
+  perDay: number;
+  /** 지금 하루 새 문제 상한으로 마감일까지 못 보고 남는 문제 수. */
+  leftover: number;
+}
+
+/**
+ * 학습 전 문제를 마감일까지 다 보려면 하루 몇 개가 필요한지 계산한다.
+ * 지난 목표일이거나 학습 전 문제가 없으면 null. 설정이나 일정은 바꾸지 않는 표시용 계산이다.
+ */
+export function targetPace(unstudied: number, daysUntil: number, newCardsPerDay: number): TargetPace | null {
+  if (!(unstudied > 0) || !(daysUntil >= 0) || !Number.isFinite(daysUntil)) return null;
+  const buffered = daysUntil > TARGET_PACE_BUFFER_DAYS;
+  const days = buffered ? daysUntil - TARGET_PACE_BUFFER_DAYS + 1 : daysUntil + 1;
+  const limit = Math.max(0, Math.floor(newCardsPerDay) || 0);
+  return {
+    deadline: buffered ? `D-${TARGET_PACE_BUFFER_DAYS}` : "목표일",
+    days,
+    perDay: Math.ceil(unstudied / days),
+    leftover: Math.max(0, unstudied - limit * days),
+  };
+}
+
 function targetStart(date: string, hour: number): Date {
   const [year, month, day] = date.split("-").map(Number) as [number, number, number];
   const local = new Date(0);

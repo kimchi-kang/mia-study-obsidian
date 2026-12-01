@@ -543,9 +543,12 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     }));
   }
 
-  openQuestionPreview(question: QuestionRecord & { id: string }, restore: () => void): void {
+  openQuestionPreview(question: QuestionRecord & { id: string }, restore: () => void, compareWith?: QuestionRecord & { id?: string }): void {
     const current = this.index.questionById(question.id) ?? question;
-    this.modalOpenGuard.open(dialogKey("question-preview", question.id), () => new QuestionPreviewModal(this.app, current, () => reportUiFailure(this.openQuestionDetail(current)), restore, this.studyUi.appearance));
+    this.modalOpenGuard.open(dialogKey("question-preview", question.id), () => new QuestionPreviewModal(
+      this.app, current, () => reportUiFailure(this.openQuestionDetail(current)), restore, this.studyUi.appearance,
+      this.studyUi.features.compareView ? compareWith : undefined,
+    ));
   }
 
   /** Resolves a question's detail (status, keyword meanings, related questions) and its actions. */
