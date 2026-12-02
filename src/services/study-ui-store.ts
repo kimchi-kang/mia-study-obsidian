@@ -33,6 +33,8 @@ export interface StudyResume {
   scrollTop?: number;
   pageScrollTop?: number;
   conceptsOpen?: boolean;
+  /** 빌드업·위험 문제처럼 고른 순서를 지키는 집중 시험이면 true. 첫 바퀴 동안 단기 재출제를 미룬다. */
+  focusedReview?: boolean;
   reviewCheckpoint?: ReviewCheckpoint;
   sessionSummary?: StudySessionSummary;
 }
@@ -73,6 +75,7 @@ export function parseStudyResume(value: unknown): StudyResume | null {
     ...(typeof raw.scrollTop === "number" && Number.isFinite(raw.scrollTop) && raw.scrollTop >= 0 ? { scrollTop: raw.scrollTop } : {}),
     ...(typeof raw.pageScrollTop === "number" && Number.isFinite(raw.pageScrollTop) && raw.pageScrollTop >= 0 ? { pageScrollTop: raw.pageScrollTop } : {}),
     ...(typeof raw.conceptsOpen === "boolean" ? { conceptsOpen: raw.conceptsOpen } : {}),
+    ...(raw.focusedReview === true && raw.sessionMode === "recall" ? { focusedReview: true } : {}),
   };
 }
 

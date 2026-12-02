@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { keywordSuggestions } from "../src/core/keyword-suggest";
+import { parseStudyResume } from "../src/services/study-ui-store";
 
 describe("키워드 자동완성 중복 제외", () => {
   it("[[경로|이름]]으로 입력된 키워드와 같은 노트의 이름 후보를 다시 추천하지 않는다", () => {
@@ -37,5 +38,19 @@ describe("과목 카드 시험 버튼", () => {
     const source = readFileSync("src/ui/progress-pages.ts", "utf8");
     expect(source).not.toContain("ctx.startReview(reviewQueue(");
     expect(source.match(/ctx\.startReview\(subjectQuestions\(ctx, subject\)\.map\(question => question\.id\)\)/g)).toHaveLength(2);
+  });
+});
+
+describe("이어하기의 집중 시험 표시", () => {
+  const base = { queue: ["a", "b"], seed: ["a", "b"], skipped: [], queueIndex: 1, answerVisible: false, updatedAt: "2026-12-02T00:00:00.000Z" };
+  it("시험 세션의 집중 시험 표시는 저장·복원하고, 없거나 암기 세션이면 넣지 않는다", () => {
+    expect(parseStudyResume({ ...base, sessionMode: "recall", focusedReview: true })?.focusedReview).toBe(true);
+    expect(parseStudyResume({ ...base, sessionMode: "recall" })).not.toHaveProperty("focusedReview");
+    expect(parseStudyResume({ ...base, sessionMode: "browse", focusedReview: true })).not.toHaveProperty("focusedReview");
+  });
+  it("학습 화면이 집중 시험 표시를 저장하고 이어하기에서 되살린다", () => {
+    const source = readFileSync("src/ui/study-view.ts", "utf8");
+    expect(source).toContain("...(this.focusedReview ? { focusedReview: true } : {}),");
+    expect(source).toContain('this.focusedReview = saved.sessionMode === "recall" && saved.focusedReview === true;');
   });
 });

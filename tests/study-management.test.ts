@@ -177,6 +177,13 @@ describe('explicit interday placement and compatible legacy defaults', () => {
     const run=(reviewOrder:'retrievability'|'retrievability-descending')=>buildReviewQueue(qs,reviews,fsrs,{now,management:manage({reviewOrder})}).map(q=>q.id);
     expect(run('retrievability-descending')).toEqual([...run('retrievability')].reverse());
   });
+  it('orders sequential new cards by file path and keeps each file in document order', () => {
+    const at=(id:string,filePath:string)=>({...question(id),filePath});
+    const qs=[at('b1','지리학/10장.md'),at('a1','지리학/2장.md'),at('b2','지리학/10장.md'),at('a2','지리학/2장.md')];
+    const run=(newCardOrder:'sequential'|'random')=>buildReviewQueue(qs,{},fsrs,{now,management:manage({newCardOrder})}).map(q=>q.id);
+    expect(run('sequential')).toEqual(['a1','a2','b1','b2']);
+    expect(buildReviewQueue([...qs].reverse(),{},fsrs,{now,management:manage()}).map(q=>q.id)).toEqual(['a2','a1','b2','b1']);
+  });
   it('keeps mixed interday learning first when reversing recall probability order', () => {
     const step=fsrs.rate(undefined,Rating.Again,new Date(2026,9,24,12),'step');
     const qs=[question('review'),question('other'),question('step')];

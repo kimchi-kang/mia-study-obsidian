@@ -114,6 +114,8 @@ function shuffle<T>(items: T[], random: () => number): void {
   }
 }
 
+const filePathCollator = new Intl.Collator("ko", { numeric: true });
+
 export function buildReviewQueue(
   questions: QuestionRecord[],
   reviews: Readonly<Record<string, QuestionReviewState>>,
@@ -136,6 +138,11 @@ export function buildReviewQueue(
   }
   due.sort((left, right) => fsrsService.compareDue(reviews[left.id], reviews[right.id], now)
     || left.heading.localeCompare(right.heading, "ko"));
+  if (options.management?.newCardOrder === "sequential") {
+    // 새 문제는 파일 경로순, 같은 파일 안에서는 문서 위→아래 순서(안정 정렬)로 낸다.
+    // 보관함이 파일을 읽은 순서나 이름 변경에 따라 출제 순번이 바뀌지 않게 한다.
+    fresh.sort((left, right) => filePathCollator.compare(left.filePath, right.filePath));
+  }
   if (options.management) {
     return orderManagedQueue(due, fresh, reviews, options.management, now, options.random ?? Math.random,
       (left, right) => fsrsService.compareDue(reviews[left], reviews[right], now),

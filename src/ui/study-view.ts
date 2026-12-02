@@ -525,6 +525,7 @@ export class MiaStudyView extends ItemView {
       queue: [...this.queue], seed: [...this.sessionSeed], skipped: [...this.sessionSkipped], queueIndex: this.queueIndex,
       answerVisible: this.answerVisible, sessionMode: this.sessionMode, updatedAt: new Date().toISOString(),
       scrollTop: reading.scrollTop, pageScrollTop: reading.pageScrollTop, conceptsOpen: reading.conceptsOpen,
+      ...(this.focusedReview ? { focusedReview: true } : {}),
       ...(!this.readOnlyBrowse ? { sessionSummary: { startedAt: this.sessionStartedAt, grades: [...this.sessionGrades].map(([id, grade]) => ({ id, grade })) } } : {}),
       ...this.reviewCheckpoint(),
     }).catch((error: unknown) => new Notice(`이어하기 위치 저장 실패: ${errorMessage(error)}`));
@@ -548,7 +549,8 @@ export class MiaStudyView extends ItemView {
       const sameSession = this.queueIndex === index && this.sessionMode === saved.sessionMode && this.queue.length === queue.length && this.queue.every((id, position) => id === queue[position]);
       this.blockedSelection = null;
       if (!sameSession) {
-        this.focusedReview = false;
+        // 앱을 다시 켜도 집중 시험이면 첫 바퀴 동안 단기 재출제를 계속 미룬다.
+        this.focusedReview = saved.sessionMode === "recall" && saved.focusedReview === true;
         this.lastRated = null; this.sessionBaselines.clear(); this.sessionAttempts.clear(); this.recallDrafts.clear();
         this.sessionGrades.clear(); this.sessionSkipped.clear(); this.sessionStartedAt = Date.now();
         if (saved.sessionMode === "recall") this.restoreSessionSummary(saved.sessionSummary, queue);
