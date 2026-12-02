@@ -316,11 +316,28 @@ export class InterviewSession {
 
   private transition(run: () => Promise<void>): void {
     if (this.pending || !this.root) return;
+    const screen = this.screen;
+    const buttons = screen?.querySelectorAll<HTMLButtonElement>(
+      'button:is([data-action="next-question"], [data-action="rerecord"], [data-action="replay-question"]):enabled',
+    );
+    const focused = screen?.ownerDocument.activeElement ?? null;
+    screen?.setAttribute("aria-busy", "true");
+    buttons?.forEach(button => { button.disabled = true; });
     this.pending = Promise.resolve().then(() => {
       if (this.isOpen) return run();
     }).catch(() => {
       if (this.isOpen) this.notify("면접 화면을 전환하지 못했습니다.");
-    }).finally(() => { this.pending = null; });
+    }).finally(() => {
+      this.pending = null;
+      if (!screen?.isConnected) return;
+      screen.removeAttribute("aria-busy");
+      buttons?.forEach(button => { button.disabled = false; });
+      // 같은 화면이 남는 전환(다시 녹음 등)에서는 비활성화로 잃은 키보드 포커스를 돌려준다.
+      const doc = screen.ownerDocument;
+      if (focused instanceof doc.defaultView!.HTMLElement && focused.isConnected
+        && [...(buttons ?? [])].includes(focused as HTMLButtonElement)
+        && (doc.activeElement === null || doc.activeElement === doc.body)) focused.focus();
+    });
   }
 
   private notify(message: string): void {
@@ -1065,10 +1082,11 @@ export class InterviewSession {
     seek.setAttribute("aria-label", "녹음 재생 위치");
     const time = this.element("span", "mia-interview-time");
     if (this.isOvertime(recording.durationMs)) time.dataset.overtime = "true";
+    let draggingSeek = false;
     const updateTime = () => {
       if (this.audio !== audio || this.probingDuration) return;
-      const seconds = Math.min(this.effectiveDurationSec, audio.currentTime);
-      seek.value = String(seconds);
+      const seconds = draggingSeek ? Number(seek.value) : Math.min(this.effectiveDurationSec, audio.currentTime);
+      if (!draggingSeek) seek.value = String(seconds);
       time.textContent = `${formatClock(seconds * 1000)} / ${formatClock(this.effectiveDurationSec * 1000)}`;
     };
     const updateDuration = () => {
@@ -1080,6 +1098,17 @@ export class InterviewSession {
     const updateToggle = () => {
       toggle.textContent = this.autoPlayPending || (!audio.paused && !audio.ended) ? "일시정지" : "내 녹음 듣기";
     };
+    // 막대를 끄는 동안에는 재생 시간 갱신이 손잡이를 되돌리지 않게 한다. 주 버튼일 때만 시작하고,
+    // 막대 밖에서 손을 떼도 풀리도록 문서에서 놓기를 한 번 받는다.
+    const stopDragging = () => { draggingSeek = false; };
+    seek.addEventListener("pointerdown", (event: PointerEvent) => {
+      if (event.button !== undefined && event.button !== 0) return;
+      draggingSeek = true;
+      for (const type of ["pointerup", "pointercancel"] as const) {
+        seek.ownerDocument.addEventListener(type, stopDragging, { capture: true, once: true });
+      }
+    });
+    for (const type of ["change", "lostpointercapture"] as const) seek.addEventListener(type, stopDragging);
     seek.addEventListener("input", () => this.seekTo(Number(seek.value)));
     audio.addEventListener("timeupdate", updateTime);
     audio.addEventListener("durationchange", updateDuration);

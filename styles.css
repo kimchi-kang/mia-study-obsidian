@@ -2083,7 +2083,7 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-view[data-device="phone"] { --mia-card-gap: 16px; }
 .mia-view[data-device="phone"]:where(:not(.mia-route-study:has(.mia-study-layout))) { display: flex; flex-direction: column; max-height: 100%; padding-bottom: 0; padding-inline: var(--mia-bleed-left) var(--mia-bleed-right); scroll-padding-bottom: calc(84px + var(--mia-edge-bottom)); }
 .mia-view[data-device="phone"]:where(:not(.mia-route-study:has(.mia-study-layout))) > * { flex: 0 0 auto; width: 100%; box-sizing: border-box; }
-.mia-view[data-device="phone"]:where(:not(.mia-route-study:has(.mia-study-layout)))::after { content: ""; order: 98; flex: 1 0 24px; }
+.mia-view[data-device="phone"]:where(:not(.mia-route-study:has(.mia-study-layout))):not([data-swipe-label])::after { content: ""; order: 98; flex: 1 0 24px; }
 .mia-view[data-device="phone"]:where(:not(.mia-route-study:has(.mia-study-layout))) .mia-header { display: contents; }
 .mia-view[data-device="phone"]:where(:not(.mia-route-study:has(.mia-study-layout))) .mia-header > div:first-child { order: -1; margin-bottom: 12px; padding-bottom: 8px; }
 .mia-view[data-device="phone"]:where(:not(.mia-route-study:has(.mia-study-layout))) .mia-settings-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; margin-inline-start: 0; }

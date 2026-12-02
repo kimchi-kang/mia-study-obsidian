@@ -176,6 +176,7 @@ export function renderReviewForecast(
     if (nearest) select(nearest);
   };
   bars.addEventListener("pointerdown", event => {
+    if (event.button !== 0) return;
     dragging = true;
     try { bars.setPointerCapture(event.pointerId); } catch { /* 캡처를 못 해도 이동 중 판독은 동작한다. */ }
     pick(event.clientX);

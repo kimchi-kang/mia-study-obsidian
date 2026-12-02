@@ -3,12 +3,14 @@ import { QuestionReviewState } from "../core/models";
 import { QuestionRecommendation } from "../core/recommendation-engine";
 import { ModalOpenGuard } from "./modal-open-guard";
 import { QuestionDetailActions, QuestionDetailView, RegisteredQuestion } from "./question-detail-view";
+import { bindRatingTapGuard } from "./rating-tap-guard";
 
 export type { QuestionDetailActions } from "./question-detail-view";
 
 /** The question detail as a dialog; the body is shared with the question-list side panel. */
 export class QuestionDetailModal extends Modal {
   private renderer: Component | null = null;
+  private readonly ratingTapGuard: ReturnType<typeof bindRatingTapGuard>;
   private renderRevision = 0;
   private readonly detail: QuestionDetailView;
 
@@ -32,6 +34,8 @@ export class QuestionDetailModal extends Modal {
       } }),
     }, modalOpenGuard);
     this.setTitle(question.heading);
+    // 휴대폰 전체 화면 상세에서도 평가 버튼 위를 끌고 지나간 터치가 평가로 들어가지 않게 한다. 모달마다 한 번만 연결한다.
+    this.ratingTapGuard = bindRatingTapGuard(this.contentEl);
   }
 
   async onOpen(): Promise<void> {
@@ -47,6 +51,7 @@ export class QuestionDetailModal extends Modal {
 
   onClose(): void {
     this.renderRevision += 1;
+    this.ratingTapGuard.reset();
     this.renderer?.unload();
     this.renderer = null;
     this.modalEl.removeClass("mia-detail-modal");

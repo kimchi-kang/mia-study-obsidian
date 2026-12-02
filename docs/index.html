@@ -7,7 +7,7 @@
 <title>Major Study · Obsidian 전공 공부 플러그인</title>
 <meta name="description" content="Obsidian 안에서 전공 질문을 모으고, 키워드로 연결하고, FSRS-6로 복습하는 플러그인. 정식 1.6.1 다운로드와 설치 안내.">
 <meta property="og:title" content="Major Study · Obsidian 전공 공부 플러그인">
-<meta property="og:description" content="질문·키워드·FSRS-6 복습을 Obsidian 안에서. 정식 1.10.15.">
+<meta property="og:description" content="질문·키워드·FSRS-6 복습을 Obsidian 안에서. 정식 1.10.16.">
 <meta property="og:image" content="https://kimchi-kang.github.io/mia-study-obsidian/assets/screens/desktop-dashboard.jpg">
 <meta property="og:type" content="website">
 <style>
@@ -415,7 +415,7 @@ footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-cont
   <div class="wrap">
     <div class="hero-grid">
       <div>
-        <span class="ver">정식 1.10.15</span>
+        <span class="ver">정식 1.10.16</span>
         <h1>질문을 모으고,<br><em>잊기 전에</em><br>다시 꺼낸다.</h1>
         <p class="lead">Obsidian 안에서 과목·질문·키워드를 폼으로 관리하고, FSRS-6로 복습 시점을 잡아 주는 공부 플러그인. Markdown을 직접 쓰지 않아도 되고, 문제마다 노트를 만들지도 않습니다. 플러그인 화면은 완전 검정 바탕 위에 그림자로 솟고 파인 둥근 카드를 쓰는 어두운 소프트 뉴모피즘입니다.</p>
         <div class="cta">
@@ -772,11 +772,11 @@ footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-cont
         <h3>ZIP 직접 설치</h3>
         <ol>
           <li>보관함을 백업하고 Obsidian을 닫습니다.</li>
-          <li><a href="https://github.com/kimchi-kang/mia-study-obsidian/releases/download/1.10.15/mia-study-1.10.15.zip">ZIP</a>의 <code>main.js</code> <code>styles.css</code> <code>manifest.json</code> 세 파일을 아래 폴더에 복사합니다.<code class="blk">.obsidian/<wbr>plugins/<wbr>mia-study/</code></li>
+          <li><a href="https://github.com/kimchi-kang/mia-study-obsidian/releases/download/1.10.16/mia-study-1.10.16.zip">ZIP</a>의 <code>main.js</code> <code>styles.css</code> <code>manifest.json</code> 세 파일을 아래 폴더에 복사합니다.<code class="blk">.obsidian/<wbr>plugins/<wbr>mia-study/</code></li>
           <li><code>data.json</code>, <code>ui-state.json</code>은 그대로 둡니다. 학습 기록이 여기 있습니다.</li>
           <li>Obsidian을 다시 엽니다.</li>
         </ol>
-        <p class="links"><a href="https://github.com/kimchi-kang/mia-study-obsidian/releases/download/1.10.15/SHA256SUMS">SHA256SUMS</a> · <a href="https://github.com/kimchi-kang/mia-study-obsidian/blob/main/INSTALL.md">INSTALL.md</a></p>
+        <p class="links"><a href="https://github.com/kimchi-kang/mia-study-obsidian/releases/download/1.10.16/SHA256SUMS">SHA256SUMS</a> · <a href="https://github.com/kimchi-kang/mia-study-obsidian/blob/main/INSTALL.md">INSTALL.md</a></p>
       </div>
     </div>
   </div>
@@ -787,13 +787,14 @@ footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-cont
     <div class="sh"><span class="shape" aria-hidden="true"></span><h2>최신 업데이트</h2><span class="num">08</span></div>
     <div class="upd">
       <div class="l">
-        <div class="big">1.10.15</div>
+        <div class="big">1.10.16</div>
         <p>2026년 12월 2일</p>
-        <p><a href="https://github.com/kimchi-kang/mia-study-obsidian/releases/tag/1.10.15">릴리스 노트 →</a></p>
+        <p><a href="https://github.com/kimchi-kang/mia-study-obsidian/releases/tag/1.10.16">릴리스 노트 →</a></p>
       </div>
       <div class="r">
         <h3>면접 키워드 체크 · 학습 보조 기능 · 화면 배치 정리</h3>
         <ul>
+          <li>1.10.16: 클릭·터치 동작 7건 수정(휴대폰 스와이프 배지 글자, 다른 곳 글자 선택 시 문제 행 클릭, 휴대폰 상세 창 평가 버튼 오탭 방지, 복습량 막대 우클릭, 면접 전환 중 버튼 표시, 녹음 위치 막대 끌기, 스와이프 취소 정리).</li>
           <li>1.10.15: 앱을 다시 켜고 이어하기를 해도 빌드업·위험 문제 집중 시험 순서 유지, 새 문제를 파일 경로순(같은 파일은 위→아래)으로 고정.</li>
           <li>1.10.14: 과목 카드 시험 버튼이 출제할 문제가 없을 때 제외 사유와 강제 시험 버튼을 보여 주도록, 회상 확률 높은 순 복습에서 날 넘긴 학습 카드가 맨 뒤로 밀리지 않도록 수정.</li>
           <li>1.10.13: 오늘·학습현황·문제·키워드 탭을 오가도 상단 머리글(제목·설정·탭 버튼) 폭과 위치가 그대로 있게 고정.</li>
@@ -876,7 +877,7 @@ footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-cont
   <div class="wrap">
     <div class="sh"><span class="shape" aria-hidden="true"></span><h2>검증</h2><span class="num">09</span></div>
     <div class="verify">
-      <div class="v"><span class="lab ok">통과</span><b>2,332개</b><p>1.10.15 자동 검사 통과 2,332·실패 0·생략 0, 타입 검사·배포 빌드 통과.</p></div>
+      <div class="v"><span class="lab ok">통과</span><b>2,344개</b><p>1.10.16 자동 검사 통과 2,344·실패 0·생략 0, 타입 검사·배포 빌드 통과.</p></div>
       <div class="v"><span class="lab ok">확인</span><b>데스크톱 앱</b><p>1.4.12 배포 파일로 macOS Obsidian에서 모든 탭과 시험·암기, 평가·취소, 재시작을 확인했습니다. 1.4.23 이후의 화면 변경은 브라우저에서 렌더한 측정으로 확인했습니다.</p></div>
       <div class="v"><span class="lab no">미검증</span><b>휴대폰 실기기</b><p>iOS·Android 실기기(iPad·휴대폰 화면 폭 포함), OS 키보드, 두 기기 실시간 동기화는 직접 확인하지 않았습니다.</p></div>
     </div>
@@ -946,7 +947,7 @@ footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-cont
 <footer>
   <div class="wrap">
     <span class="mark" aria-hidden="true"><i></i><i class="s"></i></span>
-    <span>Major Study 1.10.15 · <a href="https://github.com/kimchi-kang/mia-study-obsidian/blob/main/LICENSE">MIT</a> · 복습 일정: <a href="https://github.com/open-spaced-repetition/ts-fsrs">ts-fsrs</a>(FSRS-6) · <a href="#credits">출처</a> · <a href="#disclaimer">면책 고지</a></span>
+    <span>Major Study 1.10.16 · <a href="https://github.com/kimchi-kang/mia-study-obsidian/blob/main/LICENSE">MIT</a> · 복습 일정: <a href="https://github.com/open-spaced-repetition/ts-fsrs">ts-fsrs</a>(FSRS-6) · <a href="#credits">출처</a> · <a href="#disclaimer">면책 고지</a></span>
     <span><a href="https://github.com/kimchi-kang/mia-study-obsidian">GitHub</a> · <a href="https://github.com/kimchi-kang/mia-study-obsidian/issues">문제 신고</a> · <a href="https://github.com/kimchi-kang/mia-study-obsidian/releases">릴리스</a></span>
   </div>
 </footer>

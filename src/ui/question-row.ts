@@ -55,8 +55,12 @@ export function renderQuestionRow(ctx: StudyPageContext, parent: HTMLElement, qu
   row.addEventListener("click", (event: MouseEvent) => {
     const target = event?.target as HTMLElement | null | undefined;
     if (target?.closest?.("button, a, input, select, textarea, summary")) return;
-    // Selecting text inside the row is not a request to open it.
-    if (row.ownerDocument?.getSelection?.()?.toString()) return;
+    // 이 행 안의 글자를 고르던 클릭만 상세 열기로 보지 않는다. 다른 곳에 남은 선택은 막지 않는다.
+    // 선택 위치를 알 수 없으면(anchorNode·focusNode 없음) 예전처럼 막는다.
+    const selection = row.ownerDocument?.getSelection?.();
+    const selectedInRow = !selection?.anchorNode && !selection?.focusNode
+      || row.contains(selection?.anchorNode ?? null) || row.contains(selection?.focusNode ?? null);
+    if (selection?.toString() && selectedInRow) return;
     openDetail(question);
   });
   const state = reviewState(ctx, question);

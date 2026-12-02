@@ -13,6 +13,8 @@ export class StudySwipe {
   private start: SwipePoint | null = null;
   private threshold = 72;
 
+  get active(): boolean { return this.start !== null; }
+
   begin(point: SwipePoint, width: number, sensitivity: SwipeSensitivity = "normal"): void {
     this.start = point;
     const limits = { light: [48, 80, 0.15], normal: [64, 110, 0.2], firm: [84, 140, 0.25] } as const;

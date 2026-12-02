@@ -39,6 +39,7 @@ export function bindStudyGestures(
     if (!feedbackSurface) return;
     if (!enabled() || !event.isPrimary || hasSelection()) { reset(); return; }
     const feedback = swipe.move(point(event));
+    if (!swipe.active) { reset(); return; }
     if (!feedback) {
       feedbackSurface.style.setProperty("--mia-swipe-progress", "0");
       return;
