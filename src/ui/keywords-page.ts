@@ -120,6 +120,12 @@ export function renderKeywords(ctx: StudyPageContext, root: HTMLElement): void {
       if (questions.length) {
         const details = card.createEl("details", { cls: "mia-keyword-questions" });
         details.createEl("summary", { text: "연결 문제 보기" });
+        const browseList = details.createEl("button", {
+          cls: "mia-keyword-browse-list",
+          text: "문제 탭에서 모아보기",
+          attr: { type: "button", "aria-label": `${item.keyword.label} 연결 문제를 문제 탭에서 모아보기` },
+        });
+        browseList.addEventListener("click", () => ctx.showKeywordQuestions(item.keyword.label));
         let rendered = false;
         details.addEventListener("toggle", () => {
           if (!details.open || rendered) return;

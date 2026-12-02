@@ -51,6 +51,11 @@ export class QuestionListState {
     this.selectedId = null;
     this.page = 0;
   }
+
+  showKeyword(keyword: string): void {
+    this.show("all");
+    this.keyword = keyword;
+  }
 }
 
 export interface SessionEditTarget {

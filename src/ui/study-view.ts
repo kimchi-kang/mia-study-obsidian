@@ -889,6 +889,10 @@ export class MiaStudyView extends ItemView {
       navigate: (route) => view.navigate(route),
       showDashboard: () => view.showDashboard(),
       showQuestions: (review, subject) => view.showQuestions(review, subject),
+      showKeywordQuestions: keyword => {
+        view.questionList.showKeyword(keyword);
+        view.navigate("questions");
+      },
       openStudySettings: () => view.openStudySettings(),
       refreshRecords: () => view.refreshAfterReturn(true, true),
     };

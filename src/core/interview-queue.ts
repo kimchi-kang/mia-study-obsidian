@@ -64,6 +64,8 @@ export interface InterviewPreferences {
   autoRecord: boolean;
   playbackRate: number;
   targetSeconds: InterviewTargetSeconds;
+  /** 블라인드 압박 모드. 켰을 때만 저장한다(예전 저장값과 모양을 같게 두려고 꺼짐은 키를 생략). */
+  blindMode?: boolean;
   reviewAutoPlay: boolean;
   speakQuestion: boolean;
   hidePromptWhileSpeaking: boolean;
@@ -92,7 +94,7 @@ export const DEFAULT_INTERVIEW_PREFERENCES: Readonly<InterviewPreferences> = {
 export function parseInterviewPreferences(value: unknown): InterviewPreferences {
   const defaults = DEFAULT_INTERVIEW_PREFERENCES;
   if (!value || typeof value !== "object") return { ...defaults };
-  const { count, linkMode, autoRecord, playbackRate, targetSeconds, reviewAutoPlay, speakQuestion, hidePromptWhileSpeaking, voiceURI, speechRate } = value as Record<string, unknown>;
+  const { count, linkMode, autoRecord, playbackRate, targetSeconds, blindMode, reviewAutoPlay, speakQuestion, hidePromptWhileSpeaking, voiceURI, speechRate } = value as Record<string, unknown>;
   return {
     count: count === 10 || count === 20 || count === 30 || count === "all" ? count : defaults.count,
     linkMode: linkMode === "auto-chain" || linkMode === "manual-followup" || linkMode === "random" ? linkMode : defaults.linkMode,
@@ -104,6 +106,7 @@ export function parseInterviewPreferences(value: unknown): InterviewPreferences 
     hidePromptWhileSpeaking: typeof hidePromptWhileSpeaking === "boolean" ? hidePromptWhileSpeaking : defaults.hidePromptWhileSpeaking,
     voiceURI: typeof voiceURI === "string" && voiceURI.length <= 300 ? voiceURI : defaults.voiceURI,
     speechRate: typeof speechRate === "number" && INTERVIEW_SPEECH_RATES.includes(speechRate) ? speechRate : defaults.speechRate,
+    ...(blindMode === true ? { blindMode: true } : {}),
   };
 }
 

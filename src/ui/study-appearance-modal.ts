@@ -12,6 +12,7 @@ const FEATURE_OPTIONS = [
   ["foundationLadder", "기초 문제 먼저 짚기", "정답을 본 뒤 연결된 기초 문제를 먼저 풀 수 있는 버튼을 표시합니다."],
   ["keywordBuildUp", "키워드 빌드업 학습", "키워드 카드에 정의형부터 응용형까지 단계별로 학습하는 버튼을 표시합니다."],
   ["compareView", "혼동 개념 나란히 비교", "이어볼 문제 미리보기에 현재 문제와 비교하는 버튼을 표시합니다."],
+  ["interviewKeywordCheck", "면접 키워드 언급 체크", "면접 리뷰에서 핵심 키워드마다 언급했는지 표시하는 버튼을 보여 줍니다."],
 ] as const satisfies ReadonlyArray<readonly [keyof StudyFeatures, string, string]>;
 
 export class StudyAppearanceModal extends Modal {

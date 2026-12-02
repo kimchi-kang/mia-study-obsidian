@@ -679,6 +679,8 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-forecast-bar-positive { min-height: 3px; }
 .mia-forecast-marker + .mia-forecast-bar { background: var(--mia-accent-text); }
 .mia-forecast-column.is-selected .mia-forecast-bar { min-height: 3px; background: var(--mia-blue); }
+.mia-forecast-column.is-over .mia-forecast-bar-positive { background: var(--mia-warning-text); }
+.mia-forecast-column.is-over.is-selected .mia-forecast-bar-positive { outline: 1px solid var(--mia-ink); }
 .mia-forecast-marker { position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: min(7px, 100%); aspect-ratio: 1; border-radius: var(--mia-radius-pill); background: var(--mia-accent-text); }
 .mia-forecast-axis { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 4px 8px; font-size: max(13px, var(--font-ui-smaller)); }
 .mia-forecast-summary { text-align: center; font-size: max(13px, var(--font-ui-smaller)); font-weight: 700; word-break: keep-all; }
@@ -806,6 +808,7 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-view .mia-keyword > details { grid-column: 1 / -1; }
 .mia-view.mia-view .mia-keyword > button { width: 100%; min-height: 40px; margin: 0; }
 .mia-view .mia-keyword-questions summary { margin: 0; padding: 4px 0; font-size: .9em; color: var(--mia-muted); }
+.mia-view .mia-keyword-questions button.mia-keyword-browse-list { min-height: 44px; color: var(--mia-accent-text); }
 .mia-view.mia-view .mia-keyword { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; row-gap: 8px; align-content: start; }
 .mia-view .mia-keyword .mia-card-title-row > strong { display: flex; align-items: center; min-height: 44px; min-width: 44px; justify-self: start; overflow-wrap: anywhere; font-weight: 700; border-radius: var(--mia-radius-s); cursor: pointer; }
 .mia-view .mia-keyword .mia-card-title-row > strong[role="button"]::after { content: " ›"; margin-inline-start: .25em; color: var(--mia-accent-text); }
@@ -1099,6 +1102,7 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-interview-nav button { flex: none; white-space: nowrap; }
 .mia-interview-nav button[data-linked="true"]::before { content: "↳ "; }
 .mia-interview-nav button[data-reviewed="true"] { color: var(--mia-accent-text); }
+.mia-interview-nav button[data-missed="true"] { outline: 1px solid var(--mia-warning-text); outline-offset: -2px; }
 
 .mia-interview-overlay button {
   box-sizing: border-box;
@@ -1224,6 +1228,18 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
   color: var(--mia-accent-text);
 }
 .mia-interview-keywords { margin-top: 12px; }
+.mia-interview-overlay button.mia-interview-mention {
+  padding-inline: 10px;
+  border-radius: var(--mia-radius-pill);
+  font-size: .875rem;
+}
+.mia-interview-overlay button.mia-interview-mention[aria-pressed="true"] {
+  background: var(--mia-blue);
+  color: var(--mia-on-color);
+  box-shadow: var(--mia-shadow-inset);
+}
+.mia-interview-mention-pair { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.mia-interview-mention-summary { margin-block: 6px 0; color: var(--mia-muted); font-size: .875rem; }
 .mia-interview-seek {
   flex: 1 1 120px;
   min-width: 100px;

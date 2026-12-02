@@ -111,7 +111,9 @@ export function renderTargetDates(ctx: StudyPageContext, root: HTMLElement, item
   }
 }
 
-export function renderReviewForecast(root: HTMLElement, days: ReturnType<typeof forecastReviews>, targets: readonly TargetDateSummary[]): void {
+export function renderReviewForecast(
+  root: HTMLElement, days: ReturnType<typeof forecastReviews>, targets: readonly TargetDateSummary[], reviewsPerDay?: number,
+): void {
   const section = root.createEl("section", { cls: "mia-review-forecast" });
   section.createEl("h3", { text: "향후 30일 복습량" });
   section.createEl("p", { text: "하루 복습 상한 적용 전 수치입니다. 지난 복습은 오늘에 더했습니다.", cls: "mia-muted" });
@@ -126,6 +128,7 @@ export function renderReviewForecast(root: HTMLElement, days: ReturnType<typeof 
   const bars = section.createDiv({ cls: "mia-forecast-bars", attr: { "aria-hidden": "true" } });
   let selected: HTMLElement | undefined;
   const columns: HTMLElement[] = [];
+  let overLimitDays = 0;
   const select = (column: HTMLElement) => {
     if (selected === column) return;
     selected?.classList.remove("is-selected");
@@ -135,8 +138,14 @@ export function renderReviewForecast(root: HTMLElement, days: ReturnType<typeof 
   };
   const labels = days.map(({ date, count }) => {
     const names = markers.get(date);
-    const label = `${date} · ${count}문제${names ? ` · ${names.join(", ")}` : ""}`;
+    const overLimit = typeof reviewsPerDay === "number" && reviewsPerDay >= 1 && count > reviewsPerDay;
+    const limitLabel = overLimit ? ` · 하루 상한 ${reviewsPerDay} 초과` : "";
+    const label = `${date} · ${count}문제${names ? ` · ${names.join(", ")}` : ""}${limitLabel}`;
     const column = bars.createDiv({ cls: "mia-forecast-column", attr: { title: label } });
+    if (overLimit) {
+      column.classList.add("is-over");
+      overLimitDays++;
+    }
     if (names) column.createSpan({ cls: "mia-forecast-marker" });
     const bar = column.createSpan({ cls: count > 0 ? "mia-forecast-bar mia-forecast-bar-positive" : "mia-forecast-bar" });
     bar.style.setProperty("--mia-forecast-height", `${count / Math.max(1, highest) * 100}%`);
@@ -146,7 +155,8 @@ export function renderReviewForecast(root: HTMLElement, days: ReturnType<typeof 
   });
   const axis = section.createDiv({ cls: "mia-forecast-axis mia-muted" });
   axis.createSpan({ text: `오늘 ${days[0]?.date.slice(5)}` });
-  axis.createSpan({ cls: "mia-forecast-summary", text: `최대 ${highest}문제 · 30일 합계 ${total}문제` });
+  const overLimitSummary = overLimitDays ? ` · 상한 초과 ${overLimitDays}일` : "";
+  axis.createSpan({ cls: "mia-forecast-summary", text: `최대 ${highest}문제 · 30일 합계 ${total}문제${overLimitSummary}` });
   axis.createSpan({ text: days.at(-1)?.date.slice(5) ?? "" });
   const readout = section.createEl("p", {
     cls: "mia-forecast-readout",

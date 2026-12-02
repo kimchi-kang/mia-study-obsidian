@@ -5,6 +5,7 @@ export interface StudyFeatures {
   foundationLadder: boolean;
   keywordBuildUp: boolean;
   compareView: boolean;
+  interviewKeywordCheck: boolean;
 }
 
 export const DEFAULT_STUDY_FEATURES: Readonly<StudyFeatures> = Object.freeze({
@@ -14,6 +15,7 @@ export const DEFAULT_STUDY_FEATURES: Readonly<StudyFeatures> = Object.freeze({
   foundationLadder: true,
   keywordBuildUp: true,
   compareView: true,
+  interviewKeywordCheck: true,
 });
 
 export function parseStudyFeatures(value: unknown): StudyFeatures {

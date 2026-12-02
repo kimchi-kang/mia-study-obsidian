@@ -390,7 +390,7 @@ export function renderProgress(ctx: StudyPageContext, root: HTMLElement, overvie
 
   renderTargetDates(ctx, root, overview.targets, overview.retention);
   renderStudyHistory(root, overview.history);
-  renderReviewForecast(root, overview.forecast, overview.targets);
+  renderReviewForecast(root, overview.forecast, overview.targets, ctx.plugin.store.settings.studyManagement.reviewsPerDay);
 
   root.createEl("h3", { text: "과목별 현황", cls: "mia-section-title" });
   const subjectGrid = root.createDiv({ cls: "mia-progress-subjects" });

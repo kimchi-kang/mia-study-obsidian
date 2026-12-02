@@ -32,6 +32,8 @@ export interface InterviewSessionItem {
   recordingStatus: InterviewRecordingStatus;
   reviewed: boolean;
   retry: boolean;
+  mentioned?: string[];
+  mentionTouched?: boolean;
 }
 
 export interface InterviewRecorderLike {
@@ -69,6 +71,8 @@ export interface InterviewSessionOptions {
   playbackRate?: number;
   onPlaybackRateChange?: (rate: number) => void;
   targetSeconds?: number;
+  blindMode?: boolean;
+  keywordCheck?: boolean;
   reviewAutoPlay?: boolean;
   onReviewAutoPlayChange?: (on: boolean) => void;
   onRetry?: (questionIds: string[]) => void;
@@ -763,11 +767,12 @@ export class InterviewSession {
 
   private renderPractice(screen: HTMLElement): void {
     const item = this.queued[this.currentIndex]!;
+    const blindMode = this.options.blindMode === true;
     const extra = this.queued.filter(entry => entry.extra).length;
-    const progress = `${this.currentIndex + 1} / ${this.queued.length - extra}${extra ? ` (+${extra})` : ""}`;
+    const progress = blindMode ? "진행 중" : `${this.currentIndex + 1} / ${this.queued.length - extra}${extra ? ` (+${extra})` : ""}`;
     const bar = this.element("header", "mia-interview-bar");
     bar.append(this.element("span", "mia-interview-progress", progress));
-    if (item.linkMeta) bar.append(this.element("span", "mia-interview-link-badge", "↳ 연계 질문"));
+    if (!blindMode && item.linkMeta) bar.append(this.element("span", "mia-interview-link-badge", "↳ 연계 질문"));
     const actions = this.element("div", "mia-interview-actions");
     const finish = this.button("finish-early", "여기까지 하고 리뷰", () => this.transition(() => this.finishEarly()));
     finish.disabled = !this.items.length;
@@ -820,14 +825,15 @@ export class InterviewSession {
     }
     footer.append(this.element("span", "mia-interview-hint"));
     if (this.followUps.length) {
-      footer.append(this.button("followup", `연계 질문 이어받기 (${this.followUps.length})`,
+      const label = blindMode ? "연계 질문 이어받기" : `연계 질문 이어받기 (${this.followUps.length})`;
+      footer.append(this.button("followup", label,
         () => this.handleKeyAction("followup"), "mia-interview-followup"));
     }
     // 키보드 없이(태블릿 터치) 진행할 수 있는 버튼. 단축키와 같은 동작을 부른다.
     const touch = this.element("div", "mia-interview-touch");
     if (this.options.recorder) touch.append(this.button("rerecord", "다시 녹음", () => this.handleKeyAction("rerecord")));
     const last = this.currentIndex + 1 >= this.queued.length;
-    touch.append(this.button("next-question", last ? "마치기" : "다음 질문", () => this.handleKeyAction("next"), "mod-cta"));
+    touch.append(this.button("next-question", last && !blindMode ? "마치기" : "다음 질문", () => this.handleKeyAction("next"), "mod-cta"));
     footer.append(touch);
     screen.append(footer);
   }
@@ -864,6 +870,10 @@ export class InterviewSession {
       if (item.linkMeta) button.dataset.linked = "true";
       if (item.reviewed) button.dataset.reviewed = "true";
       if (item.retry) button.dataset.retry = "true";
+      if (this.options.keywordCheck === true && item.mentionTouched) {
+        const question = this.options.questions.get(item.questionId);
+        if (question) this.updateMissedMarker(button, item, this.missedKeywords(question, item).length);
+      }
       if (item.recording && this.isOvertime(item.recording.durationMs)) button.dataset.overtime = "true";
       if (index === this.reviewIndex) button.setAttribute("aria-current", "step");
       nav.append(button);
@@ -883,34 +893,87 @@ export class InterviewSession {
     const controls = this.element("div", "mia-interview-review-controls");
     controls.append(this.player(item.recording), retry);
     body.append(controls);
-    if (question) body.append(this.questionCard(question, item), this.answerCard(question));
+    if (question) body.append(this.questionCard(question, item), this.answerCard(question, item));
     screen.append(body);
   }
 
-  private answerCard(question: InterviewQuestion): HTMLElement {
+  private missedKeywords(question: InterviewQuestion, item: InterviewSessionItem) {
+    return question.coreKeywords.filter(({ target }) => !item.mentioned?.includes(target));
+  }
+
+  private updateMissedMarker(button: HTMLButtonElement, item: InterviewSessionItem, missed: number): void {
+    // 테두리 색만으로는 화면 낭독기가 알 수 없어 설명(aria-description·title)에도 남긴다.
+    if (item.mentionTouched && missed > 0) {
+      button.dataset.missed = "true";
+      button.setAttribute("aria-description", `빠뜨린 핵심 키워드 ${missed}개`);
+      button.title = `빠뜨린 핵심 키워드 ${missed}개`;
+    } else {
+      delete button.dataset.missed;
+      button.removeAttribute("aria-description");
+      button.removeAttribute("title");
+    }
+  }
+
+  private answerCard(question: InterviewQuestion, item: InterviewSessionItem): HTMLElement {
     const card = this.element("article", "mia-interview-answer");
     card.append(this.element("h2", "", "모범답안"));
     this.markdown(card, withoutSourceAttribution(question.answerMarkdown), question.filePath);
     const groups = [
-      { label: "핵심 키워드", keywords: question.coreKeywords },
+      { label: "핵심 키워드", keywords: question.coreKeywords, check: this.options.keywordCheck === true },
       { label: "보조 키워드", keywords: question.subKeywords },
     ];
-    for (const { label, keywords } of groups) {
+    for (const { label, keywords, check } of groups) {
       if (!keywords.length) continue;
       const row = this.element("div", "mia-interview-keywords");
       row.append(this.element("span", "mia-interview-meta", label));
+      const summary = check ? this.element("p", "mia-interview-mention-summary") : null;
+      const toggles: Array<{ target: string; button: HTMLButtonElement }> = [];
+      const updateMentions = () => {
+        if (!summary) return;
+        for (const { target, button } of toggles) {
+          const pressed = item.mentioned?.includes(target) ?? false;
+          button.setAttribute("aria-pressed", String(pressed));
+          button.textContent = pressed ? "언급 ✓" : "언급?";
+        }
+        const missed = this.missedKeywords(question, item);
+        summary.textContent = `핵심 키워드 ${keywords.length - missed.length}/${keywords.length} 언급`;
+        if (item.mentionTouched && missed.length) {
+          const labels = missed.map(({ target, label }) => label || target);
+          summary.textContent += ` · 빠뜨린 키워드: ${labels.join(", ")} — M으로 다시 연습에 넣을 수 있습니다`;
+        }
+        const navButton = this.screen?.querySelector<HTMLButtonElement>(`.mia-interview-nav button[data-index="${this.reviewIndex}"]`);
+        if (navButton) this.updateMissedMarker(navButton, item, missed.length);
+      };
       for (const { target, label: alias } of keywords) {
         const label = alias || target;
+        // 언급 체크가 있으면 칩과 체크 버튼을 한 덩어리로 묶어, 좁은 화면에서 서로 다른 줄로 갈라지지 않게 한다.
+        const holder = summary ? this.element("span", "mia-interview-mention-pair") : row;
+        if (holder !== row) row.append(holder);
         if (!this.options.loadKeywordMeaning) {
-          row.append(this.element("span", "mia-interview-chip", label));
-          continue;
+          holder.append(this.element("span", "mia-interview-chip", label));
+        } else {
+          const chip = this.button("keyword", label,
+            () => { void this.openKeywordSheet(chip, target, label, question.filePath); }, "mia-interview-chip");
+          chip.setAttribute("aria-label", `${label} 의미 보기`);
+          holder.append(chip);
         }
-        const chip = this.button("keyword", label,
-          () => { void this.openKeywordSheet(chip, target, label, question.filePath); }, "mia-interview-chip");
-        chip.setAttribute("aria-label", `${label} 의미 보기`);
-        row.append(chip);
+        if (summary) {
+          const button = this.button("mention", "언급?", () => {
+            const mentioned = item.mentioned ?? [];
+            item.mentioned = mentioned.includes(target) ? mentioned.filter(entry => entry !== target) : [...mentioned, target];
+            item.mentionTouched = true;
+            updateMentions();
+          }, "mia-interview-mention");
+          button.setAttribute("aria-label", `${label} 언급함`);
+          toggles.push({ target, button });
+          holder.append(button);
+        }
       }
       card.append(row);
+      if (summary) {
+        updateMentions();
+        card.append(summary);
+      }
     }
     return card;
   }
@@ -1267,6 +1330,9 @@ export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry,
       this.choice("문제 수", countOptions, latest.count, value => { latest.count = value; this.updatePreview(); });
       this.choice("연계 방식", linkOptions, latest.linkMode, value => { latest.linkMode = value; });
       this.choice("목표 답변 시간", targetOptions, latest.targetSeconds, value => { latest.targetSeconds = value; });
+      new Setting(this.controls).setName("블라인드 압박 모드")
+        .setDesc("남은 문항 수와 연계 질문 표시를 숨겨 실제 면접처럼 진행합니다.")
+        .addToggle(toggle => toggle.setValue(latest.blindMode === true).onChange(value => { if (value) latest.blindMode = true; else delete latest.blindMode; }));
       new Setting(this.controls).setName("자동 녹음")
         .setDesc(this.supported ? "질문을 열 때마다 마이크 녹음을 시작합니다." : "이 환경에서는 마이크 녹음을 지원하지 않습니다.")
         .addToggle(toggle => toggle.setValue(this.supported && latest.autoRecord).setDisabled(!this.supported).onChange(value => {
@@ -1456,6 +1522,8 @@ export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry,
         doc: this.doc, questions, queue, recorder, linkMode: latest.linkMode,
         playbackRate: latest.playbackRate, targetSeconds: latest.targetSeconds, reviewAutoPlay: latest.reviewAutoPlay,
         speaker, hidePromptWhileSpeaking: latest.hidePromptWhileSpeaking,
+        blindMode: latest.blindMode === true,
+        keywordCheck: ctx.plugin.studyUi.features.interviewKeywordCheck,
         loadKeywordMeaning: (target, label, path) => this.loadKeywordMeaning(target, label, path),
         onRetry: ids => { void this.retry(pool, ids); },
         onReviewAutoPlayChange: reviewAutoPlay => {

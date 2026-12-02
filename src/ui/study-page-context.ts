@@ -24,6 +24,7 @@ export interface StudyPageContext {
   navigate(route: MiaRoute): void;
   showDashboard(): void;
   showQuestions(review: ReviewFilter, subject?: string): void;
+  showKeywordQuestions(keyword: string): void;
   openStudySettings(): void;
   /** Pull review records and the resume point that other devices synced into this vault. */
   refreshRecords(): Promise<void>;
