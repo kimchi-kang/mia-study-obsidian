@@ -138,7 +138,13 @@ export function orderManagedQueue<T extends QuestionRecord & { id: string }>(
   else scheduled.sort((a, b) => {
     const left = reviews[a.id]!.card; const right = reviews[b.id]!.card;
     if (settings.reviewOrder === "retrievability") return compareRecall(a.id, b.id);
-    if (settings.reviewOrder === "retrievability-descending") return compareRecall(b.id, a.id);
+    if (settings.reviewOrder === "retrievability-descending") {
+      // compareRecall은 학습 단계 카드를 앞에 두고 기한순으로 정렬한다. 인자를 뒤집으면 그 부분까지 뒤집히므로
+      // 학습 단계 카드는 오름차순과 같게 앞쪽·기한순으로 두고, 복습 카드끼리만 회상 확률을 뒤집는다.
+      const learning = (card: typeof left) => card.state === State.Learning || card.state === State.Relearning;
+      if (learning(left) || learning(right)) return compareRecall(a.id, b.id);
+      return compareRecall(b.id, a.id);
+    }
     if (settings.reviewOrder === "interval-ascending") return left.scheduled_days - right.scheduled_days;
     if (settings.reviewOrder === "interval-descending") return right.scheduled_days - left.scheduled_days;
     return Date.parse(left.due) - Date.parse(right.due);

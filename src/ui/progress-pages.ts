@@ -314,7 +314,7 @@ export function renderDashboard(ctx: StudyPageContext, root: HTMLElement, overvi
       const subjectActions = card.createDiv({ cls: "mia-inline-actions" });
       const review = subjectActions.createEl("button", { text: "시험", cls: "mia-secondary-action" });
       review.disabled = !canStart;
-      review.addEventListener("click", () => ctx.startReview(reviewQueue(ctx, subjectQuestions(ctx, subject)).map(question => question.id)));
+      review.addEventListener("click", () => ctx.startReview(subjectQuestions(ctx, subject).map(question => question.id)));
       const memorize = subjectActions.createEl("button", { text: "암기" });
       memorize.disabled = total === 0;
       memorize.addEventListener("click", () => {
@@ -413,7 +413,7 @@ export function renderProgress(ctx: StudyPageContext, root: HTMLElement, overvie
     const actions = card.createDiv({ cls: "mia-inline-actions" });
     const start = actions.createEl("button", { text: "시험", cls: "mia-secondary-action" });
     start.disabled = !canStart;
-    start.addEventListener("click", () => ctx.startReview(reviewQueue(ctx, subjectQuestions(ctx, subject)).map(question => question.id)));
+    start.addEventListener("click", () => ctx.startReview(subjectQuestions(ctx, subject).map(question => question.id)));
     actions.createEl("button", { text: "전체 문제" }).addEventListener("click", () => ctx.showQuestions("all", subject));
   }
   if (overview.cards.length === 0) root.createEl("p", { text: "과목과 질문을 추가하면 학습현황이 표시됩니다.", cls: "mia-empty" });

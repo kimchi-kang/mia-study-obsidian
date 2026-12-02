@@ -31,3 +31,11 @@ describe("2열 격자 버튼 배치", () => {
     expect(css).toContain('.mia-view[data-answer-layout="split"] .mia-study-card > .mia-ladder { grid-column: 1 / -1; }');
   });
 });
+
+describe("과목 카드 시험 버튼", () => {
+  it("미리 계산한 대기열이 아니라 과목 문제 ID를 넘겨 제외 사유 안내를 받을 수 있게 한다", () => {
+    const source = readFileSync("src/ui/progress-pages.ts", "utf8");
+    expect(source).not.toContain("ctx.startReview(reviewQueue(");
+    expect(source.match(/ctx\.startReview\(subjectQuestions\(ctx, subject\)\.map\(question => question\.id\)\)/g)).toHaveLength(2);
+  });
+});

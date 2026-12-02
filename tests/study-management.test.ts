@@ -177,6 +177,14 @@ describe('explicit interday placement and compatible legacy defaults', () => {
     const run=(reviewOrder:'retrievability'|'retrievability-descending')=>buildReviewQueue(qs,reviews,fsrs,{now,management:manage({reviewOrder})}).map(q=>q.id);
     expect(run('retrievability-descending')).toEqual([...run('retrievability')].reverse());
   });
+  it('keeps mixed interday learning first when reversing recall probability order', () => {
+    const step=fsrs.rate(undefined,Rating.Again,new Date(2026,9,24,12),'step');
+    const qs=[question('review'),question('other'),question('step')];
+    const reviews={review:old,other:{...old,card:{...old.card,stability:old.card.stability*2}},step};
+    const run=(reviewOrder:'retrievability'|'retrievability-descending')=>buildReviewQueue(qs,reviews,fsrs,{now,management:manage({newCardsPerDay:0,reviewOrder,interdayLearningOrder:'mix'})}).map(q=>q.id);
+    expect(run('retrievability')).toEqual(['step','review','other']);
+    expect(run('retrievability-descending')).toEqual(['step','other','review']);
+  });
 });
 
 it("parses learn ahead limits with safe integer defaults", () => {
