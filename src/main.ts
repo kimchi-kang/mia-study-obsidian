@@ -352,6 +352,11 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     return this.subjects.list();
   }
 
+  /** 자동완성 후보용. 목록을 읽지 못해도 질문 편집 창은 열려야 하므로 빈 목록으로 대신한다. */
+  private keywordNotesForSuggestions(): KeywordNoteEntry[] {
+    try { return this.listKeywordNotes(); } catch { return []; }
+  }
+
   listKeywordNotes(): KeywordNoteEntry[] {
     return this.keywords.list();
   }
@@ -461,6 +466,7 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
           keyword.target, editorPath ?? `${this.managedRoot}/${subject}/문제은행.md`, keyword.label,
         ),
         onEditConnections,
+        this.keywordNotesForSuggestions(),
       );
     });
   }

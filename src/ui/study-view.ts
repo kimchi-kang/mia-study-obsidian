@@ -589,6 +589,11 @@ export class MiaStudyView extends ItemView {
     if (!dropped.size) return false;
     this.queue = this.queue.filter((id, position) => position < from || !dropped.has(id));
     this.sessionSeed = this.sessionSeed.filter((id) => !dropped.has(id));
+    if (this.lastRated) {
+      // 직전 평가를 취소해도 다른 기기에서 끝낸 문제가 큐에 되살아나지 않게 한다.
+      const { queueIndex } = this.lastRated;
+      this.lastRated.queueBefore = this.lastRated.queueBefore.filter((id, position) => position <= queueIndex || !dropped.has(id));
+    }
     return true;
   }
 

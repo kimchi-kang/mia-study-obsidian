@@ -806,6 +806,7 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-view .mia-keyword > .mia-card-title-row { grid-column: 1 / -1; }
 .mia-view .mia-keyword > span { grid-column: 1 / -1; font-size: .86em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: -4px; }
 .mia-view .mia-keyword > details { grid-column: 1 / -1; }
+.mia-view .mia-keyword > .mia-keyword-buildup { grid-column: 1 / -1; }
 .mia-view.mia-view .mia-keyword > button { width: 100%; min-height: 40px; margin: 0; }
 .mia-view .mia-keyword-questions summary { margin: 0; padding: 4px 0; font-size: .9em; color: var(--mia-muted); }
 .mia-view .mia-keyword-questions button.mia-keyword-browse-list { min-height: 44px; color: var(--mia-accent-text); }
@@ -1972,6 +1973,7 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-view[data-answer-layout="split"] .mia-study-card > .mia-card-header { grid-column: 1 / -1; }
 .mia-view[data-answer-layout="split"] .mia-answer-section { min-width: 0; align-self: start; margin: 0; padding: 8px 10px; }
 .mia-view[data-answer-layout="split"] .mia-study-concepts { grid-column: 1 / -1; }
+.mia-view[data-answer-layout="split"] .mia-study-card > .mia-ladder { grid-column: 1 / -1; }
 }
 .mia-view[data-viewport-height="compact"] .mia-session-meter, .mia-view[data-viewport-height="short"] .mia-session-meter { margin-bottom: 8px; }
 .mia-view:is([data-viewport-height="compact"], [data-viewport-height="short"]) .mia-card-context { margin-bottom: 12px; }

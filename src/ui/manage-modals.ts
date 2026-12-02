@@ -55,7 +55,9 @@ interface MeaningEdit {
   input?: HTMLTextAreaElement;
 }
 
-function attachKeywordSuggestions(control: HTMLElement, input: HTMLInputElement, label: string, names: readonly string[]): void {
+function attachKeywordSuggestions(
+  control: HTMLElement, input: HTMLInputElement, label: string, names: readonly string[], otherInputs: () => string[] = () => [],
+): void {
   input.setAttribute("aria-label", label);
   const list = control.createDiv({ cls: "mia-keyword-suggest", attr: { role: "listbox", "aria-label": `${label} 추천` } });
   list.hidden = true;
@@ -65,7 +67,7 @@ function attachKeywordSuggestions(control: HTMLElement, input: HTMLInputElement,
     list.hidden = true;
   };
   input.addEventListener("input", () => {
-    const suggestions = keywordSuggestions(input.value, names);
+    const suggestions = keywordSuggestions(input.value, names, 8, otherInputs());
     list.empty();
     for (const name of suggestions) {
       const button = list.createEl("button", { text: name, attr: { type: "button", role: "option" } });
@@ -163,6 +165,7 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
     private readonly onClosed?: () => void,
     private readonly loadMeaning?: (keyword: KeywordReference, subject: string) => Promise<string>,
     private readonly onEditConnections?: () => void,
+    private readonly keywordNotes: ReadonlyArray<{ name: string; target: string }> = [],
   ) {
     super(app, "long");
     this.subject = existing?.subject ?? subjects[0] ?? "";
@@ -202,21 +205,25 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
     const meaningFields: Array<{ parent: HTMLElement; names: () => string }> = [];
     // 후보는 그대로 넣었을 때 같은 노트를 가리키는 표기로 준다. 이름만 넣으면 키워드 폴더 기준으로 다른 노트가 되는
     // 별칭·경로 키워드는 원래 링크 표기([[경로|이름]])를 넣는다.
-    const keywordNames = this.availableQuestions.flatMap(({ coreKeywords, subKeywords }) =>
-      [...coreKeywords, ...subKeywords].map(({ label, target, raw }) => {
-        const name = label ?? target;
-        try {
-          if (keywordReferencesFromInput(name, this.keywordFolder)[0]?.target === target) return name;
-        } catch { /* 링크 특수문자가 든 이름은 원래 표기로 */ }
-        return raw ?? name;
-      }));
-    const keywordSetting = (name: string, description: string, configure: (text: TextComponent) => void, names: () => string) => {
+    const suggestionName = (name: string, target: string, raw: string) => {
+      try {
+        if (keywordReferencesFromInput(name, this.keywordFolder)[0]?.target === target) return name;
+      } catch { /* 링크 특수문자가 든 이름은 원래 표기로 */ }
+      return raw;
+    };
+    // 아직 어느 문제에도 연결되지 않은 키워드 노트도 후보에 넣는다.
+    const keywordNames = [
+      ...this.availableQuestions.flatMap(({ coreKeywords, subKeywords }) =>
+        [...coreKeywords, ...subKeywords].map(({ label, target, raw }) => suggestionName(label ?? target, target, raw ?? label ?? target))),
+      ...this.keywordNotes.map(({ name, target }) => suggestionName(name, target, `[[${target}|${name}]]`)),
+    ];
+    const keywordSetting = (name: string, description: string, configure: (text: TextComponent) => void, names: () => string, otherNames: () => string) => {
       const setting = new Setting(this.contentEl).setName(name).setDesc(description);
       const parent = this.contentEl.createDiv({ cls: "mia-keyword-meanings" });
       meaningFields.push({ parent, names });
       setting.addText(text => {
         configure(text);
-        attachKeywordSuggestions(setting.controlEl, text.inputEl, name, keywordNames);
+        attachKeywordSuggestions(setting.controlEl, text.inputEl, name, keywordNames, () => [otherNames()]);
         let renderedNames = names();
         text.inputEl.addEventListener("blur", () => {
           if (names() === renderedNames) return;
@@ -227,10 +234,10 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
     };
     keywordSetting("핵심 키워드", "쉼표로 구분합니다. 하나 이상 필요합니다.", text => {
       text.setPlaceholder("레시피 원칙, 인구 분석").setValue(this.coreNames).onChange(value => { this.coreNames = value; });
-    }, () => this.coreNames);
+    }, () => this.coreNames, () => this.subNames);
     keywordSetting("보조 키워드", "쉼표로 구분합니다.", text => {
       text.setPlaceholder("중앙값, 분포").setValue(this.subNames).onChange(value => { this.subNames = value; });
-    }, () => this.subNames);
+    }, () => this.subNames, () => this.coreNames);
     const { existing, onEditConnections } = this;
     const initialValues = existing && onEditConnections
       ? Array.from(this.contentEl.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("input, textarea, select"),

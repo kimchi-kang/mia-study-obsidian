@@ -428,6 +428,9 @@ export class InterviewSession {
     const bars = this.screen?.querySelectorAll(".mia-interview-level span");
     const warning = this.screen?.querySelector<HTMLElement>(".mia-interview-silence");
     if (!bars?.length || typeof recorder.getLevel !== "function") return;
+    // 무음 시간은 녹음마다 새로 잰다. 한 번 목소리를 들은 뒤 다시 알리지 않는 것(heardVoice)은 면접 전체에 유지한다.
+    this.silenceMonitor = { ...this.silenceMonitor, silentSinceMs: null, warningVisible: false };
+    if (warning) warning.hidden = true;
     this.levelTimer = setInterval(() => {
       if ("isRecording" in recorder && recorder.isRecording !== true) {
         this.clearTimer();

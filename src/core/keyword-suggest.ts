@@ -1,18 +1,29 @@
 import { splitKeywordInput } from "./keyword-path";
 
-/** 쉼표로 구분한 입력의 마지막 조각에 맞는 키워드 이름을 돌려준다. [[링크]] 안의 쉼표는 구분자로 보지 않는다. */
-export function keywordSuggestions(value: string, names: readonly string[], limit = 8): string[] {
+/** 같은 노트를 가리키는 표기(이름, [[경로|이름]], [[경로]])를 같은 값으로 맞춘 비교 키. 링크는 노트 파일 이름으로 본다. */
+function suggestionKey(value: string): string {
+  const trimmed = value.trim();
+  const link = /^\[\[([^\]|#]*)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]$/.exec(trimmed);
+  const name = link ? (link[1]!.replaceAll("\\", "/").split("/").at(-1) ?? "").replace(/\.md$/i, "").trim() : trimmed;
+  return name.normalize("NFC").toLowerCase();
+}
+
+/**
+ * 쉼표로 구분한 입력의 마지막 조각에 맞는 키워드 이름을 돌려준다. [[링크]] 안의 쉼표는 구분자로 보지 않는다.
+ * otherInputs(다른 키워드 칸의 입력)에 이미 든 키워드도 후보에서 뺀다.
+ */
+export function keywordSuggestions(value: string, names: readonly string[], limit = 8, otherInputs: readonly string[] = []): string[] {
   const parts = splitKeywordInput(value);
   const query = parts.pop()!.trim().toLowerCase();
   if (!query || limit <= 0) return [];
 
-  const excluded = new Set(parts.map((part) => part.trim().toLowerCase()));
-  excluded.add(query);
+  const excluded = new Set([...parts, ...otherInputs.flatMap((input) => splitKeywordInput(input))].map(suggestionKey));
+  excluded.add(suggestionKey(query));
   const prefixes: string[] = [];
   const matches: string[] = [];
   for (const name of new Set(names.map((name) => name.trim()))) {
     const normalized = name.toLowerCase();
-    if (!normalized || excluded.has(normalized)) continue;
+    if (!normalized || excluded.has(suggestionKey(name))) continue;
     if (normalized.startsWith(query)) prefixes.push(name);
     else if (normalized.includes(query)) matches.push(name);
   }

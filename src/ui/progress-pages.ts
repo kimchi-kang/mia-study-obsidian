@@ -58,7 +58,9 @@ export function readOverview(ctx: StudyPageContext, route: OverviewRoute): Overv
       due: stats?.due ?? 0, again: stats?.again ?? 0, hard: stats?.hard ?? 0, good: stats?.good ?? 0, easy: stats?.easy ?? 0,
       canStart: reviewQueue(ctx, items, now, dailyCounts).length > 0 };
   });
-  const common = { dayStartsAt, day, reviewConflictCount: Object.keys(store.conflicts ?? {}).length };
+  // 목표일 페이스·복습 예측 문구가 하루 상한을 쓰므로, 다른 기기에서 상한만 바뀌어도 다시 그리게 비교값에 넣는다.
+  const { newCardsPerDay, reviewsPerDay } = store.settings.studyManagement;
+  const common = { dayStartsAt, day, reviewConflictCount: Object.keys(store.conflicts ?? {}).length, newCardsPerDay, reviewsPerDay };
   if (route === "progress") return {
     ...common, counts, cards, targets: readTargetDates(ctx, now, false, questions),
     history: summarizeStudyHistory(store.reviews, dayStartsAt, now),
@@ -87,7 +89,7 @@ export function readOverview(ctx: StudyPageContext, route: OverviewRoute): Overv
   };
 }
 
-type OverviewCommon = { dayStartsAt: number; day: number; reviewConflictCount: number };
+type OverviewCommon = { dayStartsAt: number; day: number; reviewConflictCount: number; newCardsPerDay: number; reviewsPerDay: number };
 type SubjectCard = { subject: string; total: number; studied: number; fresh: number; due: number; canStart: boolean };
 type ProgressOverview = OverviewCommon & {
   targets: TargetDateSummary[];
