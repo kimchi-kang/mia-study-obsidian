@@ -127,7 +127,7 @@ button.mia-progress-stat { cursor: pointer; }
 .mia-history { color: var(--text-muted); display: grid; gap: 5px; max-height: 240px; overflow-y: auto; }
 .mia-detail-actions, .mia-result-actions { margin-top: 20px; }
 .mia-empty { color: var(--text-muted); text-align: center; padding: 28px; }
-.mia-header { max-width: var(--mia-study-width); margin: 0 auto 24px; }
+.mia-header { max-width: var(--mia-header-width, var(--mia-study-width)); margin: 0 auto 24px; }
 .mia-card-label { font-size: 11px; font-weight: 600; letter-spacing: .08em; margin-bottom: 10px; }
 .mia-related > p { font-size: 11px; line-height: 1.6; margin: 0 0 4px; }
 .mia-related-item > button:not(.mia-related-open) { padding: 5px 8px; }
@@ -222,6 +222,9 @@ body.mia-night-local .modal-container:has(.modal[class*="mia-"], .mia-keyboard-s
 .mia-view .mia-stat[data-tone="total"] span::before, .mia-view .mia-stat[data-tone="idle"] span::before { background: var(--mia-ink); }
 .mia-view { --mia-tone-review: var(--mia-blue); --mia-tone-new: var(--mia-yellow); touch-action: auto; }
 .mia-view.mia-route-questions { --mia-study-width: 1360px; }
+/* 오늘·학습현황·문제·키워드 탭을 오가도 머리글(제목·설정·탭 버튼)의 폭과 위치가 그대로 있게 한 폭으로 고정한다.
+   스크롤 막대가 생기고 사라질 때 폭이 흔들리지 않게 자리도 미리 잡아 둔다. */
+.mia-view:is(.mia-route-dashboard, .mia-route-progress, .mia-route-questions, .mia-route-keywords) { --mia-header-width: 1080px; scrollbar-gutter: stable; }
 :is(.modal.mia-detail-modal, .mia-detail-panel) .mia-detail-scroll > h3 { font-size: 12px; margin: 16px 0 6px; }
 :is(.modal.mia-detail-modal, .mia-detail-panel) .mia-ratings button:nth-child(1) { --mia-grade: var(--mia-again); }
 :is(.modal.mia-detail-modal, .mia-detail-panel) .mia-ratings button:nth-child(2) { --mia-grade: var(--mia-hard); }
@@ -2235,7 +2238,7 @@ body.is-phone.mia-phone-navbar-hidden .mobile-navbar { display: none; }
 /* 데스크톱에서 오른쪽 추천 칸도, 좌우 답안 배치도 없으면 카드 한 장이 1360px로 퍼지지 않게 읽기 좋은 폭으로 모은다.
    진행 막대·하단 평가 줄·이전/다음 버튼도 같은 폭을 쓰므로 마우스 왕복 거리도 줄어든다. */
 .mia-view.mia-route-study[data-device="desktop"]:not([data-answer-layout="split"]):is([data-density="compact"], :not(:has(.mia-study-layout > .mia-related:not([hidden]):not([aria-hidden="true"]) > .mia-related-item))) { --mia-study-width: 940px; }
-.mia-view:is(.mia-route-study, .mia-route-dashboard, .mia-route-progress, .mia-route-questions, .mia-route-keywords):is([data-device="phone"], [data-device="tablet"]) { --mia-study-width: none; --mia-pane-gutter: clamp(8px, calc(var(--mia-pane-width, 400px) * .02), 16px); padding-left: calc(var(--mia-pane-gutter) + var(--mia-edge-left)); padding-right: calc(var(--mia-pane-gutter) + var(--mia-edge-right)); }
+.mia-view:is(.mia-route-study, .mia-route-dashboard, .mia-route-progress, .mia-route-questions, .mia-route-keywords):is([data-device="phone"], [data-device="tablet"]) { --mia-study-width: none; --mia-header-width: none; --mia-pane-gutter: clamp(8px, calc(var(--mia-pane-width, 400px) * .02), 16px); padding-left: calc(var(--mia-pane-gutter) + var(--mia-edge-left)); padding-right: calc(var(--mia-pane-gutter) + var(--mia-edge-right)); }
 .mia-view.mia-route-study .mia-study-layout > .mia-related[hidden], .mia-view.mia-route-study .mia-study-layout > .mia-related[aria-hidden="true"] { display: none; }
 
 .mia-view.mia-route-study:is([data-device="phone"], [data-device="tablet"]) .mia-study-layout { gap: 8px; }
