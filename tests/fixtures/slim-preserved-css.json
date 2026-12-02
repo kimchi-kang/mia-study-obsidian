@@ -308,7 +308,12 @@
     ]
   },
   {
-    "context": [],
+    "context": [
+      [
+        "media",
+        "(hover: hover)"
+      ]
+    ],
     "selector": ".mia-keyword:hover",
     "declarations": [
       [
@@ -396,7 +401,12 @@
     ]
   },
   {
-    "context": [],
+    "context": [
+      [
+        "media",
+        "(hover: hover)"
+      ]
+    ],
     "selector": ".mia-related-item .mia-related-open:hover strong",
     "declarations": [
       [
@@ -1432,7 +1442,12 @@
     ]
   },
   {
-    "context": [],
+    "context": [
+      [
+        "media",
+        "(hover: hover)"
+      ]
+    ],
     "selector": ":is(.mia-view, .mia-keyboard-settings, .mia-study-management-settings, .modal:where(.mia-keyboard-modal, .mia-detail-modal, .mia-result-modal, .mia-preview-modal, .mia-appearance-modal, .mia-controls-modal, .mia-study-management-modal, .mia-confirm-modal, .mia-recovery-modal, .mia-editor-modal-long, .mia-editor-modal-medium, .mia-editor-modal-compact, .mia-setting-controls, .mia-export-modal)) button.mod-cta:where(:hover:not(:disabled))",
     "declarations": [
       [
@@ -1539,7 +1554,12 @@
     ]
   },
   {
-    "context": [],
+    "context": [
+      [
+        "media",
+        "(hover: hover)"
+      ]
+    ],
     "selector": ".mia-view .mia-row:hover .mia-row-body > strong",
     "declarations": [
       [
@@ -1608,7 +1628,12 @@
     ]
   },
   {
-    "context": [],
+    "context": [
+      [
+        "media",
+        "(hover: hover)"
+      ]
+    ],
     "selector": ":is(.mia-view, .mia-keyboard-settings, .mia-study-management-settings, .modal:where(.mia-keyboard-modal, .mia-detail-modal, .mia-result-modal, .mia-preview-modal, .mia-appearance-modal, .mia-controls-modal, .mia-study-management-modal, .mia-confirm-modal, .mia-recovery-modal, .mia-editor-modal-long, .mia-editor-modal-medium, .mia-editor-modal-compact, .mia-setting-controls, .mia-export-modal)) :is(button:not(.checkbox-container), .modal-close-button, .mia-filter-panel > summary):where(:hover:not(:disabled))",
     "declarations": [
       [
@@ -1635,7 +1660,12 @@
     ]
   },
   {
-    "context": [],
+    "context": [
+      [
+        "media",
+        "(hover: hover)"
+      ]
+    ],
     "selector": ":is(.mia-view, .mia-keyboard-settings, .mia-study-management-settings, .modal:where(.mia-keyboard-modal, .mia-detail-modal, .mia-result-modal, .mia-preview-modal, .mia-appearance-modal, .mia-controls-modal, .mia-study-management-modal, .mia-confirm-modal, .mia-recovery-modal, .mia-editor-modal-long, .mia-editor-modal-medium, .mia-editor-modal-compact, .mia-setting-controls, .mia-export-modal)) button.mod-warning:where(:hover:not(:disabled))",
     "declarations": [
       [
@@ -1709,7 +1739,12 @@
     ]
   },
   {
-    "context": [],
+    "context": [
+      [
+        "media",
+        "(hover: hover)"
+      ]
+    ],
     "selector": ".mia-view .mia-header h2 .mia-home-button:hover",
     "declarations": [
       [
@@ -1736,7 +1771,12 @@
     ]
   },
   {
-    "context": [],
+    "context": [
+      [
+        "media",
+        "(hover: hover)"
+      ]
+    ],
     "selector": ".mia-view .mia-nav button:hover:not(.mod-cta)",
     "declarations": [
       [
@@ -1800,7 +1840,12 @@
     ]
   },
   {
-    "context": [],
+    "context": [
+      [
+        "media",
+        "(hover: hover)"
+      ]
+    ],
     "selector": ".mia-view button.mod-warning:hover:not(:disabled), .modal.mia-detail-modal button.mod-warning:hover:not(:disabled)",
     "declarations": [
       [
@@ -1882,7 +1927,12 @@
     ]
   },
   {
-    "context": [],
+    "context": [
+      [
+        "media",
+        "(hover: hover)"
+      ]
+    ],
     "selector": ".mia-view .mia-subject-card .mia-card-title-row > button.mia-subject-open:hover > strong",
     "declarations": [
       [
@@ -2015,7 +2065,12 @@
     ]
   },
   {
-    "context": [],
+    "context": [
+      [
+        "media",
+        "(hover: hover)"
+      ]
+    ],
     "selector": ".mia-view .mia-keyword .mia-card-title-row > strong:hover",
     "declarations": [
       [
@@ -2157,7 +2212,12 @@
     ]
   },
   {
-    "context": [],
+    "context": [
+      [
+        "media",
+        "(hover: hover)"
+      ]
+    ],
     "selector": ".mia-view .mia-study-dock .mia-ratings button[data-grade]:hover:not(:disabled),\n:is(.modal.mia-detail-modal, .mia-detail-panel) .mia-ratings button:hover:not(:disabled)",
     "declarations": [
       [
@@ -4247,7 +4307,12 @@
     ]
   },
   {
-    "context": [],
+    "context": [
+      [
+        "media",
+        "(hover: hover)"
+      ]
+    ],
     "selector": ".mia-view .mia-keyword-radar li > button.mia-radar-name:hover,\n.mia-view .mia-keyword-questions button.mia-keyword-question-link:hover",
     "declarations": [
       [

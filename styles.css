@@ -112,7 +112,9 @@ button.mia-progress-stat { cursor: pointer; }
 .mia-row-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
 .mia-row-prompt { overflow: hidden; }
 .mia-load-more { display: block; margin: 14px auto 0; }
+@media (hover: hover) {
 .mia-keyword:hover { border-color: var(--mia-accent-text); }
+}
 .mia-markdown { font-size: 1.05em; word-break: normal; overflow-wrap: anywhere; }
 :is(.mia-markdown, .mia-question-heading) :is(pre, .math-block, .katex-display, mjx-container[display="true"]) { max-inline-size: 100%; overflow-x: auto; }
 :is(.mia-markdown, .mia-question-heading) :is(.math-inline, .katex, mjx-container:not([display="true"])) { display: inline-block; max-inline-size: 100%; overflow-x: auto; vertical-align: middle; }
@@ -131,7 +133,9 @@ button.mia-progress-stat { cursor: pointer; }
 .mia-card-label { font-size: 11px; font-weight: 600; letter-spacing: .08em; margin-bottom: 10px; }
 .mia-related > p { font-size: 11px; line-height: 1.6; margin: 0 0 4px; }
 .mia-related-item > button:not(.mia-related-open) { padding: 5px 8px; }
+@media (hover: hover) {
 .mia-related-item .mia-related-open:hover strong { color: var(--mia-accent-text); text-decoration: underline; text-underline-offset: 3px; }
+}
 .mia-view[data-swipe-label]::after { content: attr(data-swipe-label); position: absolute; right: 16px; top: 14px; padding: 5px 9px; background: var(--mia-blue); color: var(--mia-on-color); font-size: 11px; border-radius: var(--mia-radius-pill); opacity: var(--mia-swipe-progress, 0); pointer-events: none; }
 .mia-appearance-button { padding: 5px 8px; }
 .mia-view[data-reading-size="small"] { --mia-reading-body: 14px; --mia-reading-title: 21px; }
@@ -382,13 +386,19 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
   font-weight: 650;
 }
 
+/* 터치: 둥근 버튼 위로 사각 탭 하이라이트가 겹치지 않게 하고, 빠른 연타가 더블탭 확대 판별에 걸리지 않게 한다(핀치 확대는 그대로). */
+.mia-view, .modal:where(.mia-detail-modal, .mia-result-modal, .mia-preview-modal, .mia-appearance-modal, .mia-controls-modal, .mia-study-management-modal) { -webkit-tap-highlight-color: transparent; }
+:where(.mia-view, .modal.mia-detail-modal, .modal.mia-result-modal, .modal.mia-preview-modal) :is(button, summary, .mia-row) { touch-action: manipulation; }
+
 :is(.mia-view, .mia-keyboard-settings, .mia-study-management-settings, .modal:where(.mia-keyboard-modal, .mia-detail-modal, .mia-result-modal, .mia-preview-modal, .mia-appearance-modal, .mia-controls-modal, .mia-study-management-modal, .mia-confirm-modal, .mia-recovery-modal, .mia-editor-modal-long, .mia-editor-modal-medium, .mia-editor-modal-compact, .mia-setting-controls, .mia-export-modal)) button.mod-cta {
   background-color: var(--mia-blue);
   color: var(--mia-on-color);
 }
 
+@media (hover: hover) {
 :is(.mia-view, .mia-keyboard-settings, .mia-study-management-settings, .modal:where(.mia-keyboard-modal, .mia-detail-modal, .mia-result-modal, .mia-preview-modal, .mia-appearance-modal, .mia-controls-modal, .mia-study-management-modal, .mia-confirm-modal, .mia-recovery-modal, .mia-editor-modal-long, .mia-editor-modal-medium, .mia-editor-modal-compact, .mia-setting-controls, .mia-export-modal)) button.mod-cta:where(:hover:not(:disabled)) {
   background-color: color-mix(in srgb, var(--mia-shadow-dark) 12%, var(--mia-blue));
+}
 }
 
 :is(.mia-view, .mia-keyboard-settings, .mia-study-management-settings, .modal:where(.mia-keyboard-modal, .mia-detail-modal, .mia-result-modal, .mia-preview-modal, .mia-appearance-modal, .mia-controls-modal, .mia-study-management-modal, .mia-confirm-modal, .mia-recovery-modal, .mia-editor-modal-long, .mia-editor-modal-medium, .mia-editor-modal-compact, .mia-setting-controls, .mia-export-modal)) :is(button:not(.checkbox-container), .modal-close-button, .mia-filter-panel > summary):active:not(:disabled),
@@ -425,7 +435,9 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
   box-shadow: var(--mia-shadow);
 }
 
+@media (hover: hover) {
 .mia-view .mia-row:hover .mia-row-body > strong { color: var(--mia-accent-text); }
+}
 
 :is(.mia-view, .mia-keyboard-settings, .mia-study-management-settings, .modal:where(.mia-keyboard-modal, .mia-detail-modal, .mia-result-modal, .mia-preview-modal, .mia-appearance-modal, .mia-controls-modal, .mia-study-management-modal, .mia-confirm-modal, .mia-recovery-modal, .mia-editor-modal-long, .mia-editor-modal-medium, .mia-editor-modal-compact, .mia-setting-controls, .mia-export-modal)) :is(.mia-filter-chips, .mia-keyword-chips, .mia-status-chips) button {
   border-radius: var(--mia-radius-pill);
@@ -452,8 +464,10 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
   text-underline-offset: 3px;
 }
 
+@media (hover: hover) {
 :is(.mia-view, .mia-keyboard-settings, .mia-study-management-settings, .modal:where(.mia-keyboard-modal, .mia-detail-modal, .mia-result-modal, .mia-preview-modal, .mia-appearance-modal, .mia-controls-modal, .mia-study-management-modal, .mia-confirm-modal, .mia-recovery-modal, .mia-editor-modal-long, .mia-editor-modal-medium, .mia-editor-modal-compact, .mia-setting-controls, .mia-export-modal)) :is(button:not(.checkbox-container), .modal-close-button, .mia-filter-panel > summary):where(:hover:not(:disabled)) {
   background-color: var(--mia-control-hover);
+}
 }
 
 :is(.mia-view, .mia-keyboard-settings, .mia-study-management-settings, .modal:where(.mia-keyboard-modal, .mia-detail-modal, .mia-result-modal, .mia-preview-modal, .mia-appearance-modal, .mia-controls-modal, .mia-study-management-modal, .mia-confirm-modal, .mia-recovery-modal, .mia-editor-modal-long, .mia-editor-modal-medium, .mia-editor-modal-compact, .mia-setting-controls, .mia-export-modal)) button.mod-warning {
@@ -461,8 +475,10 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
   color: var(--mia-on-color);
 }
 
+@media (hover: hover) {
 :is(.mia-view, .mia-keyboard-settings, .mia-study-management-settings, .modal:where(.mia-keyboard-modal, .mia-detail-modal, .mia-result-modal, .mia-preview-modal, .mia-appearance-modal, .mia-controls-modal, .mia-study-management-modal, .mia-confirm-modal, .mia-recovery-modal, .mia-editor-modal-long, .mia-editor-modal-medium, .mia-editor-modal-compact, .mia-setting-controls, .mia-export-modal)) button.mod-warning:where(:hover:not(:disabled)) {
   background-color: color-mix(in srgb, var(--mia-shadow-dark) 12%, var(--mia-red));
+}
 }
 
 :is(.mia-view, .mia-keyboard-settings, .mia-study-management-settings, .modal:where(.mia-keyboard-modal, .mia-detail-modal, .mia-result-modal, .mia-preview-modal, .mia-appearance-modal, .mia-controls-modal, .mia-study-management-modal, .mia-confirm-modal, .mia-recovery-modal, .mia-editor-modal-long, .mia-editor-modal-medium, .mia-editor-modal-compact, .mia-setting-controls, .mia-export-modal)) :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
@@ -480,10 +496,14 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 
 :is(.mia-view, .mia-keyboard-settings, .mia-study-management-settings, .modal:where(.mia-keyboard-modal, .mia-detail-modal, .mia-result-modal, .mia-preview-modal, .mia-appearance-modal, .mia-controls-modal, .mia-study-management-modal, .mia-confirm-modal, .mia-recovery-modal, .mia-editor-modal-long, .mia-editor-modal-medium, .mia-editor-modal-compact, .mia-setting-controls, .mia-export-modal)) :is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--mia-blue); }
 
+@media (hover: hover) {
 .mia-view .mia-header h2 .mia-home-button:hover { color: var(--mia-accent-text); background: transparent; }
+}
 .mia-view .mia-nav button.mod-cta { background: var(--mia-control); color: var(--mia-accent-text); box-shadow: var(--mia-shadow-small); font-weight: 700; }
 .mia-view .mia-nav button.mod-cta:active:not(:disabled) { box-shadow: var(--mia-shadow-inset); }
+@media (hover: hover) {
 .mia-view .mia-nav button:hover:not(.mod-cta) { color: var(--mia-accent-text); }
+}
 .mia-view .mia-nav button:focus-visible { outline-offset: -2px; }
 .mia-view .mia-nav { background: var(--mia-panel); border: 0; border-radius: var(--mia-radius-pill); box-shadow: var(--mia-shadow-inset); padding: 4px; gap: 4px; }
 /* 탭 이동 시 선택 표시가 미끄러지는 조각 (src/ui/nav-glide.ts). 동작 줄이기 설정에서는 만들지 않는다. */
@@ -524,7 +544,9 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 
 /* 목록·카드 안 삭제는 평소에는 빨간 글자, 누르거나 가리킬 때만 빨간 면으로 바꿔 시선을 덜 끈다. 확인 창의 삭제는 빨간 면 유지. */
 .mia-view button.mod-warning, .modal.mia-detail-modal button.mod-warning { background-color: var(--mia-panel); color: var(--mia-danger-text); }
+@media (hover: hover) {
 .mia-view button.mod-warning:hover:not(:disabled), .modal.mia-detail-modal button.mod-warning:hover:not(:disabled) { background-color: var(--mia-red); color: var(--mia-on-color); }
+}
 /* 입력칸 안내 문구는 흐린 글자 색으로 통일한다. */
 .mia-view :is(input, textarea)::placeholder, .modal[class*="mia-"] :is(input, textarea)::placeholder { color: var(--mia-muted); opacity: .75; }
 
@@ -550,7 +572,9 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 /* 눌림 그림자가 과목명에 붙지 않게 안쪽 여백을 두고, 같은 만큼 바깥으로 넓혀 글자 위치는 그대로 둔다. */
 .mia-view .mia-subject-card .mia-card-title-row > button.mia-subject-open { box-sizing: border-box; width: auto; min-height: 44px; margin-inline-start: -10px; padding: 4px 10px; border: 0; border-radius: var(--mia-radius-s); background: transparent; box-shadow: none; color: var(--mia-ink); font: inherit; text-align: start; white-space: normal; cursor: pointer; }
 .mia-view .mia-subject-card .mia-card-title-row > button.mia-subject-open > .mia-subject-total::after { content: " ›"; color: var(--mia-accent-text); font-weight: 800; }
+@media (hover: hover) {
 .mia-view .mia-subject-card .mia-card-title-row > button.mia-subject-open:hover > strong { color: var(--mia-accent-text); }
+}
 .mia-view .mia-subject-card .mia-card-title-row > button.mia-subject-open:active { box-shadow: var(--mia-shadow-inset); }
 .mia-route-dashboard .mia-manage-actions button { flex: 0 1 auto; }
 .mia-resume-card { box-sizing: border-box; grid-template-columns: minmax(0, 1fr) auto; column-gap: 18px; }
@@ -836,7 +860,9 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-view.mia-view .mia-keyword { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; row-gap: 8px; align-content: start; }
 .mia-view .mia-keyword .mia-card-title-row > strong { display: flex; align-items: center; min-height: 44px; min-width: 44px; justify-self: start; overflow-wrap: anywhere; font-weight: 700; border-radius: var(--mia-radius-s); cursor: pointer; }
 .mia-view .mia-keyword .mia-card-title-row > strong[role="button"]::after { content: " ›"; margin-inline-start: .25em; color: var(--mia-accent-text); }
+@media (hover: hover) {
 .mia-view .mia-keyword .mia-card-title-row > strong:hover { color: var(--mia-accent-text); }
+}
 .mia-view .mia-keyword-grid { grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); align-items: start; }
 
 .mia-view .mia-keyword-grid { gap: var(--mia-card-gap); }
@@ -855,8 +881,10 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-view .mia-keyword-questions button.mia-keyword-question-link { min-height: 36px; justify-content: flex-start; text-align: left; background: transparent; color: var(--mia-ink); box-shadow: none; }
 .mia-view:is([data-device="phone"], [data-device="tablet"]) .mia-keyword-radar li > button.mia-radar-name,
 .mia-view:is([data-device="phone"], [data-device="tablet"]) .mia-keyword-questions button.mia-keyword-question-link { min-height: 44px; }
+@media (hover: hover) {
 .mia-view .mia-keyword-radar li > button.mia-radar-name:hover,
 .mia-view .mia-keyword-questions button.mia-keyword-question-link:hover { color: var(--mia-accent-text); text-decoration: underline; }
+}
 .mia-view .mia-keyword-radar button.mia-radar-start { color: var(--mia-accent-text); }
 .mia-view .mia-keyword-toolbar > input { flex: 1 1 180px; min-width: 0; width: auto; }
 .mia-view .mia-keyword-toolbar > :is(select, button) { flex: 0 0 auto; min-height: 44px; max-width: 100%; }
@@ -1056,10 +1084,12 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
   box-shadow: var(--mia-shadow-inset);
 }
 
+@media (hover: hover) {
 .mia-view .mia-study-dock .mia-ratings button[data-grade]:hover:not(:disabled),
 :is(.modal.mia-detail-modal, .mia-detail-panel) .mia-ratings button:hover:not(:disabled) {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
 }
 
 :is(.mia-view, .mia-keyboard-settings, .mia-study-management-settings, .modal:where(.mia-keyboard-modal, .mia-detail-modal, .mia-result-modal, .mia-preview-modal, .mia-appearance-modal, .mia-controls-modal, .mia-study-management-modal, .mia-confirm-modal, .mia-recovery-modal, .mia-editor-modal-long, .mia-editor-modal-medium, .mia-editor-modal-compact, .mia-setting-controls, .mia-export-modal)) :is(pre, code, kbd) {

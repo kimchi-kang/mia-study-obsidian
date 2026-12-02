@@ -156,7 +156,7 @@ export class MiaStudyView extends ItemView {
     // 맥 트랙패드: 두 손가락을 오른쪽으로 쓸면 뒤로가기. 휴대폰 "쓸어서 뒤로가기" 설정을 함께 따른다.
     this.trackpadBack = bindTrackpadBack(
       this.contentEl,
-      () => !Platform.isMobile && !this.isMutatingReview && !this.closed && this.plugin.studyUi.appearance.swipeEnabled,
+      () => !Platform.isMobile && !this.isMutatingReview && !this.closed && !this.editingSessionQuestion && this.plugin.studyUi.appearance.swipeEnabled,
       () => this.goBack(),
       () => this.plugin.studyUi.appearance.swipeSensitivity,
     );
