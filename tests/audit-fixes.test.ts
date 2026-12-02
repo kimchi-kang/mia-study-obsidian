@@ -15,6 +15,13 @@ describe("키워드 자동완성 중복 제외", () => {
   it("자소가 분리된(NFD) 입력도 같은 키워드로 본다", () => {
     expect(keywordSuggestions(`${"선상지".normalize("NFD")}, 선`, ["선상지", "선형 회귀"])).toEqual(["선형 회귀"]);
   });
+
+  it("자소가 분리된(NFD) 후보 이름도 검색되고, 같은 이름의 NFC·NFD 후보는 한 번만 보인다", () => {
+    const nfd = "선상지".normalize("NFD");
+    expect(keywordSuggestions("선", [nfd])).toEqual([nfd]);
+    expect(keywordSuggestions("선상".normalize("NFD"), ["선상지"])).toEqual(["선상지"]);
+    expect(keywordSuggestions("선", ["선상지", nfd])).toEqual(["선상지"]);
+  });
 });
 
 describe("2열 격자 버튼 배치", () => {

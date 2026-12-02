@@ -336,7 +336,16 @@ export class InterviewSession {
     else globalThis.URL.revokeObjectURL?.(url);
   }
 
+  /** 무음 시간은 질문(녹음)마다 새로 잰다. 한 번 목소리를 들은 뒤 다시 알리지 않는 것(heardVoice)은 면접 전체에 유지한다. */
+  private resetSilenceWarning(): void {
+    this.silenceMonitor = { ...this.silenceMonitor, silentSinceMs: null, warningVisible: false };
+    const warning = this.screen?.querySelector<HTMLElement>(".mia-interview-silence");
+    if (warning) warning.hidden = true;
+  }
+
   private presentQuestion(): void {
+    // 질문을 읽어 주는 동안 앞 질문의 무음 경고가 남지 않게 한다.
+    this.resetSilenceWarning();
     const question = this.options.questions.get(this.queued[this.currentIndex]!.questionId);
     const { speaker } = this.options;
     if (speaker && question) void this.readQuestion(speaker, question);
@@ -428,9 +437,7 @@ export class InterviewSession {
     const bars = this.screen?.querySelectorAll(".mia-interview-level span");
     const warning = this.screen?.querySelector<HTMLElement>(".mia-interview-silence");
     if (!bars?.length || typeof recorder.getLevel !== "function") return;
-    // 무음 시간은 녹음마다 새로 잰다. 한 번 목소리를 들은 뒤 다시 알리지 않는 것(heardVoice)은 면접 전체에 유지한다.
-    this.silenceMonitor = { ...this.silenceMonitor, silentSinceMs: null, warningVisible: false };
-    if (warning) warning.hidden = true;
+    this.resetSilenceWarning();
     this.levelTimer = setInterval(() => {
       if ("isRecording" in recorder && recorder.isRecording !== true) {
         this.clearTimer();

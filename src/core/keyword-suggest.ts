@@ -14,15 +14,21 @@ function suggestionKey(value: string): string {
  */
 export function keywordSuggestions(value: string, names: readonly string[], limit = 8, otherInputs: readonly string[] = []): string[] {
   const parts = splitKeywordInput(value);
-  const query = parts.pop()!.trim().toLowerCase();
+  const query = parts.pop()!.trim().normalize("NFC").toLowerCase();
   if (!query || limit <= 0) return [];
 
   const excluded = new Set([...parts, ...otherInputs.flatMap((input) => splitKeywordInput(input))].map(suggestionKey));
   excluded.add(suggestionKey(query));
   const prefixes: string[] = [];
   const matches: string[] = [];
-  for (const name of new Set(names.map((name) => name.trim()))) {
-    const normalized = name.toLowerCase();
+  // 자소가 분리된(NFD) 이름과 보통(NFC) 이름은 하나로 보고 먼저 나온 표기를 쓴다.
+  const unique = new Map<string, string>();
+  for (const name of names.map((name) => name.trim())) {
+    const key = name.normalize("NFC");
+    if (!unique.has(key)) unique.set(key, name);
+  }
+  for (const [nfc, name] of unique) {
+    const normalized = nfc.toLowerCase();
     if (!normalized || excluded.has(suggestionKey(name))) continue;
     if (normalized.startsWith(query)) prefixes.push(name);
     else if (normalized.includes(query)) matches.push(name);
