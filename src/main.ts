@@ -23,7 +23,8 @@ import { SubjectNotes } from "./services/subject-notes";
 import { SubjectOperations } from "./services/subject-operations";
 import { exportSubjectPdf, exportSubjectWord, readExportImage } from "./services/subject-word-export";
 import { VerifiedPluginStorage, type PluginDataStorage } from "./services/verified-plugin-storage";
-import { PORTABLE_RESUME_PATH, PORTABLE_SYNC_INCOMPLETE_WARNING, type PortableStudyStorage, portableSyncPartiallyArrived, preparePortableStudyStorage, selectPortableStudyStorage } from "./services/portable-study-storage";
+import { MemorizationMarkStore, memorizationMarkSaveError } from "./services/memorization-mark-store";
+import { PORTABLE_MARKS_PATH, PORTABLE_RESUME_PATH, PORTABLE_SYNC_INCOMPLETE_WARNING, type PortableStudyStorage, portableSyncPartiallyArrived, preparePortableStudyStorage, selectPortableStudyStorage } from "./services/portable-study-storage";
 import { QuestionIndex } from "./services/question-index";
 import { QuestionMetadataModal } from "./ui/metadata-modal";
 import { MiaSettingTab } from "./ui/settings-tab";
@@ -61,6 +62,10 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
   activeInterviewOwner: object | null = null;
   private fsrsKey = "";
   studyUi!: StudyUiStore;
+  memorizationMarks!: MemorizationMarkStore;
+  private legacyMarksPath = "";
+  private readonly markListeners = new Set<() => void>();
+  private unsubscribeMarkStore?: () => void;
   portableSyncActive = false;
   /** Legacy storage is in use although a portable sync folder has started to arrive. */
   portableSyncIncomplete = false;
@@ -133,12 +138,36 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     // 데스크톱에서 떼어 낸 별도 창에도 같은 야간 상태를 붙인다.
     const workspace = this.app.workspace;
     if (typeof workspace.on === "function") {
-      this.registerEvent(workspace.on("window-open", win => { this.nightMode?.attach(win.doc.body); }));
-      this.registerEvent(workspace.on("window-close", win => { this.nightMode?.detach(win.doc.body); }));
+      // 별도 창에 들어올 때도 다른 기기의 표시를 다시 읽는다. 창을 닫으면 리스너를 뗀다.
+      const popoutFocus = new Map<Window, () => void>();
+      this.registerEvent(workspace.on("window-open", (win, popout) => {
+        this.nightMode?.attach(win.doc.body);
+        if (popout && typeof popout.addEventListener === "function" && !popoutFocus.has(popout)) {
+          const reload = () => void this.reloadMemorizationMarks();
+          popout.addEventListener("focus", reload);
+          popoutFocus.set(popout, reload);
+        }
+      }));
+      this.registerEvent(workspace.on("window-close", (win, popout) => {
+        this.nightMode?.detach(win.doc.body);
+        const reload = popout && popoutFocus.get(popout);
+        if (reload) { popout.removeEventListener("focus", reload); popoutFocus.delete(popout); }
+      }));
+      this.register(() => {
+        for (const [popout, reload] of popoutFocus) popout.removeEventListener("focus", reload);
+        popoutFocus.clear();
+      });
     }
     try { await this.studyUi.load(); }
     catch (error) { new Notice(`이어하기 정보 불러오기 실패: ${errorMessage(error)}`); }
     if (this.unloadRequested) return;
+    this.legacyMarksPath = normalizePath(`${this.app.vault.configDir}/plugins/${this.manifest.id}/marks.json`);
+    this.selectMarkStore(portable);
+    await this.reloadMemorizationMarks();
+    if (this.unloadRequested) return;
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function" && typeof this.registerDomEvent === "function") {
+      this.registerDomEvent(window, "focus", () => void this.reloadMemorizationMarks());
+    }
     for (const warning of this.store.loadWarnings) new Notice(`Major Study: ${warning}`);
     this.refreshFsrs();
     this.register(this.store.subscribe(() => this.refreshFsrs()));
@@ -254,6 +283,8 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
 
   onunload(): void {
     this.unloadRequested = true;
+    this.unsubscribeMarkStore?.();
+    this.markListeners.clear();
     this.activeInterview?.close();
     this.activeInterview = null;
     this.activeInterviewOwner = null;
@@ -261,6 +292,36 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     this.nightMode = null;
     this.startupDiagnostics?.record("unloaded");
     this.index?.stop();
+  }
+
+  private selectMarkStore(portable: PortableStudyStorage | null): void {
+    this.unsubscribeMarkStore?.();
+    this.memorizationMarks = new MemorizationMarkStore(this.app,
+      portable ? PORTABLE_MARKS_PATH : this.legacyMarksPath,
+      portable?.marksAdapter ?? this.app.vault.adapter,
+      { localKey: this.legacyMarksPath });
+    this.unsubscribeMarkStore = this.memorizationMarks.subscribe(() => this.notifyMarkListeners());
+    if (portable && typeof this.app.vault.on === "function") {
+      const reload = (file: { path: string }) => {
+        if (file.path === PORTABLE_MARKS_PATH) void this.reloadMemorizationMarks();
+      };
+      this.registerEvent(this.app.vault.on("modify", reload));
+      this.registerEvent(this.app.vault.on("create", reload));
+    }
+  }
+
+  private notifyMarkListeners(): void {
+    for (const listener of this.markListeners) listener();
+  }
+
+  subscribeMemorizationMarks(listener: () => void): () => void {
+    this.markListeners.add(listener);
+    return () => { this.markListeners.delete(listener); };
+  }
+
+  private async reloadMemorizationMarks(): Promise<void> {
+    try { await this.memorizationMarks.load(); }
+    catch (error) { console.error("암기 표시를 불러오지 못했습니다.", error); }
   }
 
   enablePortableSync(): Promise<void> {
@@ -274,18 +335,30 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     await this.store.synchronize();
     await this.studyUi.load();
     const resume = this.studyUi.sharedSnapshot;
+    const previousMarks = this.memorizationMarks;
+    // 기존 표시 파일을 읽지 못했거나 손상됐으면 전환하지 않는다(일부 표시만 옮겨지는 일을 막는다).
+    await previousMarks.load();
+    if (previousMarks.isDamaged) throw new Error("암기 표시 파일(marks.json)이 손상되어 공유 폴더로 옮기지 못했습니다. 파일을 확인한 뒤 다시 시도하세요.");
     let portable: PortableStudyStorage | null = null;
     // 저장 대기열 안에서 준비하고 저장소를 바꾼다. 기존 폴더에서 읽은 저장이 전환 뒤 공유 폴더에
     // 쓰여 다른 기기 기록을 덮는 일이 없게 한다. 공유 폴더 표시 파일이 생기면 다음 시작부터 이 폴더를
     // 쓰므로, 바꾼 즉시 상태도 함께 맞춘다.
     await this.store.exclusive(async () => {
-      await preparePortableStudyStorage(this.app.vault.adapter, this.legacyStudyStorage, resume);
+      const copiedMarks = previousMarks.snapshot;
+      await preparePortableStudyStorage(this.app.vault.adapter, this.legacyStudyStorage, resume, copiedMarks);
       portable = await selectPortableStudyStorage(this.app.vault.adapter, true);
       if (!portable) throw new Error("공유 폴더를 확인하지 못했습니다.");
       this.activeStudyStorage = portable;
       this.app.saveLocalStorage(this.portableSyncKey, true);
       this.portableSyncActive = true;
       this.portableSyncIncomplete = false;
+      await previousMarks.whenIdle();
+      this.selectMarkStore(portable);
+      await this.reloadMemorizationMarks();
+      if (previousMarks.snapshot !== copiedMarks) {
+        await this.memorizationMarks.flush().catch(error => new Notice(memorizationMarkSaveError(error)));
+      }
+      this.notifyMarkListeners();
     });
     await this.store.synchronize();
     const selected = portable as PortableStudyStorage | null;
@@ -576,6 +649,15 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
         showKeyword: (target, label) => this.showKeywordMeaning(target, label, current.filePath),
         rate: (grade) => this.rateQuestionDirectly(current.id, grade, review),
         resetReview: () => this.store.removeReview(current.id, { state: review }),
+        ...(this.memorizationMarks && {
+          isMarked: () => this.memorizationMarks.isMarked(current.id),
+          toggleMark: async () => {
+            const marks = this.memorizationMarks;
+            try { await marks.setMarked(current.id, !marks.isMarked(current.id)); }
+            catch (error) { new Notice(memorizationMarkSaveError(error)); }
+          },
+          subscribeMark: listener => this.subscribeMemorizationMarks(listener),
+        }),
       },
     };
   }

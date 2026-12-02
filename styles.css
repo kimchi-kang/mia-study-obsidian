@@ -756,6 +756,26 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-view .mia-study-history summary { min-height: 44px; min-width: 44px; }
 
 /* 4. Questions and detail panels */
+.mia-view.mia-route-questions .mia-row:has(> .mia-row-mark) {
+  grid-template-columns: 14px minmax(0, 1fr) auto 16px;
+  grid-template-areas: "dot body mark more";
+}
+.mia-view .mia-row > .mia-row-mark { grid-area: mark; width: 36px; padding-inline: 0; font-size: 20px; }
+.mia-view .mia-row > .mia-row-mark,
+.mia-view .mia-status-chips > .mia-marked-chip,
+.mia-view .mia-result-bar .mia-mark-result,
+:is(.mia-view .mia-detail-panel, .modal.mia-detail-modal) .mia-detail-actions > button[data-action="memorization-mark"] {
+  background: var(--mia-control);
+  box-shadow: var(--mia-shadow-small);
+}
+.mia-view .mia-row > .mia-row-mark[aria-pressed="true"],
+.mia-view .mia-status-chips > .mia-marked-chip[aria-pressed="true"],
+:is(.mia-view .mia-detail-panel, .modal.mia-detail-modal) .mia-detail-actions > button[data-action="memorization-mark"][aria-pressed="true"] {
+  background: var(--mia-control);
+  box-shadow: var(--mia-shadow-inset);
+  color: var(--mia-accent-text);
+}
+.mia-view .mia-result-bar .mia-mark-result[hidden] { display: none; }
 .mia-questions-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; margin-bottom: 12px; }
 .mia-view .mia-questions-topbar > .mia-status-chips { flex: 1 1 auto; min-width: 0; margin: 0; }
 .mia-questions-topbar > .mia-page-actions { margin: 0; }
@@ -842,6 +862,18 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-view .mia-keyword-toolbar > :is(select, button) { flex: 0 0 auto; min-height: 44px; max-width: 100%; }
 
 /* 6. Study cards and sessions */
+.mia-view .mia-thumb-navigation > button[data-action="memorization-mark"] {
+  grid-column: 1 / -1;
+  justify-self: center;
+  background: var(--mia-control);
+  box-shadow: var(--mia-shadow-small);
+}
+.mia-view .mia-thumb-navigation > button[data-action="memorization-mark"][aria-pressed="true"] {
+  background: var(--mia-control);
+  box-shadow: var(--mia-shadow-inset);
+  color: var(--mia-accent-text);
+}
+.mia-view .mia-marked-restart { grid-column: 1 / -1; }
 .mia-reveal { display: block; }
 .mia-study-actions { align-items: center; gap: 8px; }
 .mia-study-actions .mia-reveal { margin: 0; }
@@ -1699,6 +1731,19 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .modal .mia-target-date-form button[type="submit"]:not(.mod-cta) { color: var(--mia-accent-text); }
 
 /* 8. Responsive panes, phones and tablets */
+:is(.is-mobile, .is-phone) :is(.mia-view, .modal.mia-detail-modal)
+  button:is(.mia-row-mark, .mia-marked-chip, .mia-mark-result, .mia-marked-restart, [data-action="memorization-mark"]),
+.mia-view[data-device="phone"] button:is(.mia-row-mark, .mia-marked-chip, .mia-mark-result, .mia-marked-restart, [data-action="memorization-mark"]) {
+  min-width: 44px;
+  min-height: 44px;
+}
+@media (pointer: coarse) {
+  :is(.mia-view, .modal.mia-detail-modal)
+    button:is(.mia-row-mark, .mia-marked-chip, .mia-mark-result, .mia-marked-restart, [data-action="memorization-mark"]) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
 @media (min-width: 641px) and (max-width: 1100px) {
 .mia-header { gap: 12px; }
   .mia-keyboard-modal {
@@ -2218,7 +2263,11 @@ body.is-phone.mia-phone-navbar-hidden .mobile-navbar { display: none; }
 .modal.mia-detail-modal .mia-ratings button { min-height: 48px; white-space: normal; word-break: keep-all; }
 .modal.mia-detail-modal button.mia-detail-reset { justify-self: end; min-height: 44px; }
 .modal.mia-detail-modal .mia-detail-actions { display: grid; grid-template-columns: 2fr 1fr 1fr auto; gap: 6px; padding-bottom: 12px; }
+.modal.mia-detail-modal .mia-detail-actions:has(> button[data-action="memorization-mark"]) {
+  grid-template-columns: repeat(3, minmax(44px, 1fr)) minmax(44px, 1.7fr) auto;
+}
 .modal.mia-detail-modal .mia-detail-actions > button { min-height: 52px; padding-inline: 4px; }
+.modal.mia-detail-modal .mia-detail-actions > button[data-action="memorization-mark"] { white-space: normal; word-break: keep-all; }
 .modal.mia-detail-modal .mia-detail-actions > button.mod-warning { min-width: 56px; padding-inline: 10px; }
 }
 @container mia-setting-controls (max-width: 419px) {

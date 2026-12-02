@@ -23,6 +23,7 @@ import { bindRatingTapGuard } from "./rating-tap-guard";
 import { StudyControlsModal } from "./study-controls-modal";
 import { dialogKey } from "./modal-open-guard";
 import { StudyAppearanceModal } from "./study-appearance-modal";
+import { memorizationMarkSaveError } from "../services/memorization-mark-store";
 import type { StudySessionSummary } from "../services/study-ui-store";
 import { renderKeywords } from "./keywords-page";
 import { overviewSignature, readOverview, renderDashboard, renderProgress, type OverviewSnapshot } from "./progress-pages";
@@ -994,7 +995,11 @@ export class MiaStudyView extends ItemView {
       const done = root.createDiv({ cls: "mia-primary-card" });
       done.createEl("h3", { text: this.queue.length ? "끝까지 봤습니다" : "학습할 문제가 없습니다" });
       const actions = done.createDiv({ cls: "mia-inline-actions" });
-      if (this.queue.length) actions.createEl("button", { text: "처음부터 다시", cls: "mod-cta" }).addEventListener("click", () => this.restartSession());
+      if (this.queue.length) {
+        const restart = actions.createEl("button", { text: "처음부터 다시", cls: "mod-cta" });
+        restart.addEventListener("click", () => this.restartSession());
+        if (this.plugin.memorizationMarks) this.renderMarkedRestart(actions, restart);
+      }
       actions.createEl("button", { text: "학습 전 화면으로" }).addEventListener("click", () => this.returnToSessionOrigin());
       return;
     }
@@ -1099,7 +1104,7 @@ export class MiaStudyView extends ItemView {
       reveal.setAttr("aria-keyshortcuts", "Space");
       reveal.addEventListener("click", () => this.revealAnswer());
       this.studyShortcuts.set(" ", reveal);
-      this.renderStudyUtilities(dock, previous, next);
+      this.renderStudyUtilities(dock, previous, next, question.id);
       this.lastStudyCard = currentCard;
       return;
     }
@@ -1165,7 +1170,7 @@ export class MiaStudyView extends ItemView {
     }
     const dock = root.createDiv({ cls: "mia-study-dock" });
     if (!this.readOnlyBrowse) this.renderRatings(dock, question);
-    this.renderStudyUtilities(dock, previous, next);
+    this.renderStudyUtilities(dock, previous, next, question.id);
     this.lastStudyCard = currentCard;
   }
 
@@ -1192,7 +1197,50 @@ export class MiaStudyView extends ItemView {
     browse.addEventListener("click", () => this.startReview(ids, "browse"));
   }
 
-  private renderStudyUtilities(dock: HTMLElement, previous: HTMLButtonElement, next: HTMLButtonElement): void {
+  private watchMemorizationMarks(refresh: () => void): void {
+    this.renderComponent?.register?.(this.plugin.subscribeMemorizationMarks?.(refresh)
+      ?? this.plugin.memorizationMarks.subscribe(refresh));
+    refresh();
+  }
+
+  private renderMarkedRestart(actions: HTMLElement, restart: HTMLButtonElement): void {
+    let button: HTMLButtonElement | undefined;
+    const remaining = () => this.plugin.memorizationMarks.markedIds(this.sessionSeed.filter(id => this.plugin.index.questionById(id)));
+    this.watchMemorizationMarks(() => {
+      const count = remaining().length;
+      restart.toggleClass("mod-cta", count === 0);
+      if (!count) {
+        if (button && actions.ownerDocument.activeElement === button) restart.focus({ preventScroll: true });
+        button?.remove();
+        button = undefined;
+        return;
+      }
+      if (!button) {
+        button = actions.createEl("button", { type: "button", cls: "mod-cta mia-marked-restart" });
+        actions.insertBefore(button, restart);
+        button.addEventListener("click", () => {
+          const ids = remaining();
+          if (ids.length) this.startReview(ids, "browse");
+        });
+      }
+      button.setText(`표시한 문제만 다시 암기 (남은 ${count}개)`);
+    });
+  }
+
+  private renderCardMark(parent: HTMLElement, id: string): void {
+    const button = parent.createEl("button", { type: "button", attr: { "data-action": "memorization-mark" } });
+    this.watchMemorizationMarks(() => {
+      const marked = this.plugin.memorizationMarks.isMarked(id);
+      button.setText(marked ? "표시됨 ✓" : "암기 표시");
+      button.setAttr("aria-pressed", String(marked));
+    });
+    button.addEventListener("click", () => {
+      const marks = this.plugin.memorizationMarks;
+      void marks.setMarked(id, !marks.isMarked(id)).catch(error => new Notice(memorizationMarkSaveError(error)));
+    });
+  }
+
+  private renderStudyUtilities(dock: HTMLElement, previous: HTMLButtonElement, next: HTMLButtonElement, id: string): void {
     if (!this.readOnlyBrowse && this.undoFeedback && this.lastRated) {
       const feedback = dock.createDiv({ cls: "mia-undo-feedback" });
       if (this.undoFeedbackEnterPending) {
@@ -1204,6 +1252,7 @@ export class MiaStudyView extends ItemView {
       // The undo button (and its U shortcut) lives once, in the utility row below.
     }
     const utility = dock.createDiv({ cls: "mia-dock-utility mia-thumb-navigation" });
+    if (this.readOnlyBrowse && this.plugin.memorizationMarks) this.renderCardMark(utility, id);
     const back = utility.createEl("button", { text: "← 이전", cls: "mia-thumb-previous" });
     back.disabled = previous.disabled;
     back.addEventListener("click", () => previous.click());

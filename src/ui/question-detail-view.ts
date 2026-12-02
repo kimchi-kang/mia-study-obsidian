@@ -6,6 +6,7 @@ import { StudyGrade } from "../core/fsrs-service";
 import { QuestionRecord, QuestionReviewState } from "../core/models";
 import { QuestionRecommendation } from "../core/recommendation-engine";
 import { withoutSourceAttribution } from "../core/source-attribution";
+import { memorizationMarkSaveError } from "../services/memorization-mark-store";
 import { errorMessage } from "./error-message";
 import { ConfirmDeleteModal } from "./manage-modals";
 import { renderQuestionTitle } from "./question-title";
@@ -33,6 +34,9 @@ export interface QuestionDetailActions {
   showKeyword: (target: string, label: string) => void;
   rate: (grade: StudyGrade) => Promise<void>;
   resetReview: () => Promise<void>;
+  isMarked?: () => boolean;
+  toggleMark?: () => Promise<void>;
+  subscribeMark?: (listener: () => void) => () => void;
 }
 
 /** Everything the detail needs, resolved once so the modal and the side panel show the same thing. */
@@ -150,6 +154,20 @@ export class QuestionDetailView {
     this.actionButton(controls, "학습", this.source.actions.study, "study");
     this.actionButton(controls, "편집", this.source.actions.edit, "edit");
     this.actionButton(controls, "연결", this.source.actions.connections, "connections");
+    const { isMarked, toggleMark, subscribeMark } = this.source.actions;
+    if (isMarked && toggleMark) {
+      const button = controls.createEl("button", { type: "button", attr: { "data-action": "memorization-mark" } });
+      const refresh = () => {
+        const marked = isMarked();
+        button.setText(marked ? "암기 표시됨 ✓" : "암기 표시");
+        button.setAttr("aria-pressed", String(marked));
+      };
+      refresh();
+      if (subscribeMark) component.register?.(subscribeMark(refresh));
+      button.addEventListener("click", () => {
+        void toggleMark().catch(error => new Notice(memorizationMarkSaveError(error))).finally(refresh);
+      });
+    }
     this.actionButton(controls, "삭제", this.source.actions.remove, "remove", "mod-warning");
   }
 

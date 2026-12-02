@@ -1,6 +1,8 @@
 import type { DataAdapter } from "obsidian";
+import { mergeMemorizationMarks, parseMemorizationMarks } from "../core/memorization-marks";
 import { mergeReviewData } from "../core/review-sync";
 import { parsePluginData } from "./data-store";
+import { parseMarksFile } from "./memorization-mark-store";
 import { parseStudyResume } from "./study-ui-store";
 import type { PluginDataStorage } from "./verified-plugin-storage";
 
@@ -8,8 +10,9 @@ type Adapter = Pick<DataAdapter, "exists" | "read" | "write" | "mkdir">;
 export const PORTABLE_STUDY_FOLDER = "MIA Study Sync";
 export const PORTABLE_DATA_PATH = `${PORTABLE_STUDY_FOLDER}/study-data.md`;
 export const PORTABLE_RESUME_PATH = `${PORTABLE_STUDY_FOLDER}/study-resume.md`;
+export const PORTABLE_MARKS_PATH = `${PORTABLE_STUDY_FOLDER}/study-marks.md`;
 const MODE_PATH = `${PORTABLE_STUDY_FOLDER}/sync-mode.md`;
-type Kind = "records" | "resume" | "mode";
+type Kind = "records" | "resume" | "mode" | "marks";
 const prefix = (kind: Kind) => `<!-- mia-study-sync:${kind}:v1 -->\n\n이 파일은 MIA Study가 관리합니다. 직접 편집하지 마세요.\n\n\`\`\`json\n`;
 const suffix = "\n```\n";
 function encode(kind: Kind, value: unknown): string { return prefix(kind) + JSON.stringify(value, null, 2) + suffix; }
@@ -29,6 +32,13 @@ function decode(kind: Kind, text: string): unknown {
   const closing = suffix.trimEnd();
   if (!body.endsWith(closing)) throw invalid();
   return JSON.parse(body.slice(0, -closing.length));
+}
+function decodeMarks(text: string) {
+  try {
+    return parseMarksFile(decode("marks", text));
+  } catch {
+    throw new SyntaxError("범용 암기 표시 파일 형식이 손상되었습니다.");
+  }
 }
 function parseRecords(raw: unknown) {
   if (!raw || typeof raw !== "object" || !("version" in raw) || raw.version === undefined || raw.version === null) throw new Error("범용 복습 기록 형식을 확인하세요.");
@@ -51,6 +61,11 @@ export class PortableStudyStorage implements PluginDataStorage {
     exists: path => this.adapter.exists(path),
     read: async path => JSON.stringify(parseResume(decode("resume", await this.adapter.read(path)))),
     write: async (path, text) => this.writeVerified(path, encode("resume", parseResume(JSON.parse(text)))),
+  };
+  readonly marksAdapter: Pick<DataAdapter, "exists" | "read" | "write"> = {
+    exists: path => this.adapter.exists(path),
+    read: async path => JSON.stringify(decodeMarks(await this.adapter.read(path))),
+    write: async (path, text) => this.writeVerified(path, encode("marks", parseMarksFile(JSON.parse(text)))),
   };
   private async writeVerified(path: string, text: string): Promise<void> {
     await this.adapter.write(path, text);
@@ -84,7 +99,7 @@ export async function portableSyncPartiallyArrived(adapter: Pick<DataAdapter, "e
 }
 
 /** Copy/merge first, publish the mode last; the legacy files remain intact. */
-export async function preparePortableStudyStorage(adapter: Adapter, legacy: PluginDataStorage, localResume: unknown): Promise<void> {
+export async function preparePortableStudyStorage(adapter: Adapter, legacy: PluginDataStorage, localResume: unknown, localMarks?: unknown): Promise<void> {
   // Reject a future or damaged mode before touching any shared payload.
   await selectPortableStudyStorage(adapter, false);
   const oldMode = await adapter.exists(MODE_PATH) ? await adapter.read(MODE_PATH) : null;
@@ -98,6 +113,9 @@ export async function preparePortableStudyStorage(adapter: Adapter, legacy: Plug
   const oldResume = await adapter.exists(PORTABLE_RESUME_PATH) ? await adapter.read(PORTABLE_RESUME_PATH) : null;
   const remote = oldData === null ? null : parseRecords(decode("records", oldData));
   const remoteResume = oldResume === null ? null : parseResume(decode("resume", oldResume));
+  const oldMarks = localMarks !== undefined && await adapter.exists(PORTABLE_MARKS_PATH) ? await adapter.read(PORTABLE_MARKS_PATH) : null;
+  const parsedMarks = parseMemorizationMarks(localMarks);
+  const mergedMarks = oldMarks === null ? parsedMarks : mergeMemorizationMarks(parsedMarks, decodeMarks(oldMarks));
   const merged = remote ? mergeReviewData(local, remote) : local;
   const chosenResume = remoteResume && Date.parse(remoteResume.updatedAt) > Date.parse(resume.updatedAt) ? remoteResume : resume;
   if (!await adapter.exists(PORTABLE_STUDY_FOLDER)) await adapter.mkdir(PORTABLE_STUDY_FOLDER);
@@ -110,6 +128,9 @@ export async function preparePortableStudyStorage(adapter: Adapter, legacy: Plug
   };
   await write(PORTABLE_DATA_PATH, oldData, encode("records", merged));
   await write(PORTABLE_RESUME_PATH, oldResume, encode("resume", chosenResume));
+  if (oldMarks !== null || Object.keys(mergedMarks.marks).length) {
+    await write(PORTABLE_MARKS_PATH, oldMarks, encode("marks", mergedMarks));
+  }
   const marker = encode("mode", { version: 1 });
   await write(MODE_PATH, oldMode, marker);
 }

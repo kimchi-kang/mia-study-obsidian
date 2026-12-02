@@ -1,7 +1,8 @@
 import { reportUiFailure } from "./error-message";
-import { Component, Platform } from "obsidian";
+import { Component, Notice, Platform } from "obsidian";
 import { QUESTION_TYPES, type QuestionType } from "../core/models";
 import { type QuestionSort, type ReviewFilter, queryQuestions } from "../core/question-query";
+import { memorizationMarkSaveError } from "../services/memorization-mark-store";
 import { openEditorWithNotice } from "./editor-notice";
 import { errorMessage } from "./error-message";
 import { fadeInElement, slideInList, type ListMotion } from "./nav-glide";
@@ -28,6 +29,7 @@ export class QuestionListState {
   type: "all" | QuestionType = "all";
   review: ReviewFilter = "all";
   keyword = "";
+  markedOnly = false;
   sort: QuestionSort = "review";
   page = 0;
   candidateLimit = 100;
@@ -43,6 +45,7 @@ export class QuestionListState {
   show(review: ReviewFilter, subject = "all"): void {
     this.text = "";
     this.keyword = "";
+    this.markedOnly = false;
     this.type = "all";
     // Weak questions come most-urgent first, the order the former weak-question page used.
     this.sort = review === "weak" ? "weak" : "review";
@@ -75,6 +78,13 @@ function prefersReducedMotion(element: HTMLElement): boolean {
 }
 
 export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement, state: QuestionListState, editTarget: SessionEditTarget | null): void {
+  const updateMark = (id: string) => {
+    const marks = ctx.plugin.memorizationMarks;
+    void marks.setMarked(id, !marks.isMarked(id)).catch(error => new Notice(memorizationMarkSaveError(error)));
+  };
+  const markOptions = (id: string) => ctx.plugin.memorizationMarks
+    ? { mark: { marked: ctx.plugin.memorizationMarks.isMarked(id), toggle: () => updateMark(id) } }
+    : {};
   const { hesitationFilter } = ctx.plugin.studyUi.features;
   if (!hesitationFilter && state.review === "hesitant") {
     state.review = "all";
@@ -92,7 +102,7 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
     selected.createEl("p", { text: "현재 학습 문제 · 기존 검색·필터·정렬은 유지됩니다. 이 항목만 필터와 관계없이 표시합니다." });
     selected.createEl("button", { text: "진행 중인 학습으로 돌아가기" }).addEventListener("click", () => editTarget.returnToStudy());
     const current = ctx.plugin.index.questionById(editTarget.id);
-    if (current) renderQuestionRow(ctx, selected, current);
+    if (current) renderQuestionRow(ctx, selected, current, ctx.component, markOptions(current.id));
     else selected.createEl("p", { text: "원본 문제를 찾을 수 없습니다. 삭제 또는 ID 충돌 여부를 확인하세요.", cls: "mia-warning" });
     selected.tabIndex = -1;
     if (editTarget.focus) {
@@ -168,6 +178,12 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
     chip.addEventListener("click", () => setReviewFilter(filter));
     return { filter, chip };
   });
+  const markedChip = ctx.plugin.memorizationMarks ? statusChips.createEl("button", { type: "button", cls: "mia-marked-chip" }) : null;
+  markedChip?.addEventListener("click", () => {
+    state.markedOnly = !state.markedOnly;
+    state.page = 0;
+    renderList("filter");
+  });
   const renderStatusChips = () => {
     for (const { filter, chip } of statusChipButtons) chip.setAttr("aria-pressed", String(state.review === filter));
   };
@@ -178,6 +194,19 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
   const testResults = resultActions.createEl("button", { text: "검색 결과 시험" });
   const browseResults = resultActions.createEl("button", { text: "검색 결과 암기" });
   const interviewResults = Platform.isPhone ? null : resultActions.createEl("button", { text: "현재 목록으로 면접 연습" });
+  const markedBrowse = markedChip ? resultActions.createEl("button", { type: "button", cls: "mia-mark-result" }) : null;
+  const clearMarked = markedChip ? resultActions.createEl("button", { type: "button", cls: "mia-mark-result", text: "표시 해제" }) : null;
+  const updateMarkActions = (ids: string[]) => {
+    if (!markedChip || !markedBrowse || !clearMarked) return;
+    markedChip.setText(`표시함 ${ids.length}`);
+    markedChip.setAttr("aria-pressed", String(state.markedOnly));
+    markedBrowse.hidden = clearMarked.hidden = ids.length === 0;
+    markedBrowse.setText(`표시한 문제 암기 (${ids.length})`);
+    markedBrowse.onclick = () => { if (ids.length) ctx.startReview(ids, "browse"); };
+    clearMarked.onclick = () => {
+      void ctx.plugin.memorizationMarks.clear(ids).catch(error => new Notice(memorizationMarkSaveError(error)));
+    };
+  };
   const list = root.createDiv({ cls: "mia-list" });
   const pagination = root.createDiv({ cls: "mia-pagination" });
   const renderChips = () => {
@@ -187,6 +216,7 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
     if (state.subject !== "all") active.push([`과목: ${state.subject}`, () => { state.subject = "all"; subject.value = "all"; }]);
     if (state.type !== "all") active.push([`유형: ${state.type}`, () => { state.type = "all"; type.value = "all"; }]);
     if (state.review !== "all") active.push([`상태: ${reviewOptions.find(([value]) => value === state.review)?.[1] ?? state.review}`, () => applyReview("all")]);
+    if (state.markedOnly) active.push(["표시함만", () => { state.markedOnly = false; }]);
     if (state.keyword) active.push([`키워드: ${state.keyword}`, () => { state.keyword = ""; keyword.value = ""; }]);
     for (const [label, clear] of active) {
       const chip = chips.createEl("button", { text: `${label} ×` });
@@ -196,7 +226,7 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
       const reset = chips.createEl("button", { text: "필터 전체 해제", cls: "mod-warning" });
       reset.addEventListener("click", () => {
         state.text = ""; state.subject = "all"; state.type = "all";
-        state.keyword = ""; state.page = 0;
+        state.keyword = ""; state.page = 0; state.markedOnly = false;
         applyReview("all");
         search.value = ""; subject.value = "all"; type.value = "all"; keyword.value = "";
         renderList("filter");
@@ -376,9 +406,10 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
     const visible = queryQuestions(ctx.plugin.index.registered, ctx.plugin.store.reviews, ctx.plugin.fsrs, {
       text: state.text, subject: state.subject, questionType: state.type, review: state.review, keyword: state.keyword, sort: state.sort,
     }).some(item => item.id === question.id);
-    if (visible) openDetail(question);
+    if (visible && (!state.markedOnly || ctx.plugin.memorizationMarks.isMarked(question.id))) openDetail(question);
     else reportUiFailure(ctx.plugin.openQuestionDetail(question));
   };
+  let filteredIds: string[] = [];
   const renderList = (motion?: ListMotion) => {
     // Results own their Markdown resources; replacing a page must release the old ones.
     if (listComponent) listOwner.removeChild(listComponent);
@@ -386,7 +417,7 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
     ctx.renders.length = fixedRenderCount;
     list.empty();
     pagination.empty();
-    const questions = queryQuestions(ctx.plugin.index.registered, ctx.plugin.store.reviews, ctx.plugin.fsrs, {
+    const filtered = queryQuestions(ctx.plugin.index.registered, ctx.plugin.store.reviews, ctx.plugin.fsrs, {
       text: state.text,
       subject: state.subject,
       questionType: state.type,
@@ -394,6 +425,11 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
       keyword: state.keyword,
       sort: state.sort,
     });
+    filteredIds = filtered.map(question => question.id);
+    const marked = ctx.plugin.memorizationMarks?.markedIds(filteredIds) ?? [];
+    const markedSet = new Set(marked);
+    const questions = state.markedOnly ? filtered.filter(question => markedSet.has(question.id)) : filtered;
+    updateMarkActions(marked);
     resultCount.setText(`${questions.length}개`);
     // 검색·필터로 선택한 문제가 결과에서 빠지면, 다른 문제를 평가·삭제하지 않게 오른쪽 상세도 비운다.
     if (state.selectedId && !questions.some((question) => question.id === state.selectedId)) {
@@ -418,7 +454,7 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
     state.page = Math.min(state.page, pageCount - 1);
     const visible = questions.slice(state.page * QUESTION_PAGE_SIZE, (state.page + 1) * QUESTION_PAGE_SIZE);
     for (const question of visible) {
-      renderQuestionRow(ctx, list, question, listComponent, { openDetail, selected: question.id === state.selectedId, showWeakness: state.review === "weak" });
+      renderQuestionRow(ctx, list, question, listComponent, { openDetail, selected: question.id === state.selectedId, showWeakness: state.review === "weak", ...markOptions(question.id) });
     }
     if (pageCount > 1) {
       const previous = pagination.createEl("button", { text: `이전 ${QUESTION_PAGE_SIZE}개` });
@@ -451,6 +487,32 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
   review.addEventListener("change", () => setReviewFilter(review.value as ReviewFilter));
   sort.addEventListener("change", () => { state.sort = sort.value as QuestionSort; state.page = 0; renderList("filter"); });
   renderList();
+  if (markedChip) {
+    const refreshMarks = () => {
+      if (state.markedOnly) {
+        const active = root.ownerDocument.activeElement;
+        const focusedRow = active?.closest<HTMLElement>(".mia-row");
+        const focusedInList = focusedRow && list.contains(focusedRow);
+        renderList();
+        if (focusedInList) {
+          const replacement = Array.from(list.children).find(row => (row as HTMLElement).dataset.questionId === focusedRow.dataset.questionId);
+          const control = active?.classList.contains("mia-row-mark") ? ".mia-row-mark" : "[role=button]";
+          (replacement?.querySelector<HTMLElement>(control) ?? markedChip).focus({ preventScroll: true });
+        }
+      } else {
+        updateMarkActions(ctx.plugin.memorizationMarks.markedIds(filteredIds));
+      }
+      for (const button of Array.from(root.querySelectorAll<HTMLButtonElement>(".mia-row-mark"))) {
+        const id = button.closest<HTMLElement>(".mia-row")?.dataset.questionId;
+        if (!id) continue;
+        const marked = ctx.plugin.memorizationMarks.isMarked(id);
+        button.setAttr("aria-pressed", String(marked));
+        button.setText(marked ? "★" : "☆");
+      }
+    };
+    listOwner.register?.(ctx.plugin.subscribeMemorizationMarks?.(refreshMarks)
+      ?? ctx.plugin.memorizationMarks.subscribe(refreshMarks));
+  }
   const selected = state.selectedId ? ctx.plugin.index.questionById(state.selectedId) : undefined;
   if (selected) void showPanel(selected);
   else { state.selectedId = null; showPanelPlaceholder(); }

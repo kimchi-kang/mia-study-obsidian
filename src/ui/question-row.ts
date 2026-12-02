@@ -19,6 +19,7 @@ export interface QuestionRowOptions {
   selected?: boolean;
   /** Adds the urgency score and last grade, as the former weak-question page did. */
   showWeakness?: boolean;
+  mark?: { marked: boolean; toggle: () => void };
 }
 
 /** 제목과 본문 비교용: Markdown 기호·꼬리질문 표시(↳)·공백을 걷어낸 글자만 남긴다. */
@@ -43,10 +44,7 @@ function reviewState(ctx: StudyPageContext, question: RegisteredQuestion): { lab
   return { label: "학습함", tone: "good" };
 }
 
-/**
- * A question row: state dot, title and prompt, and a › mark. The row carries no buttons of its
- * own; pressing it (or its title with Enter/Space) opens the detail, where 학습 · 편집 · 연결 · 삭제 live.
- */
+/** 문제 행의 제목과 본문은 상세를 열고, 표시 버튼은 표시 상태만 바꾼다. */
 export function renderQuestionRow(ctx: StudyPageContext, parent: HTMLElement, question: RegisteredQuestion, component = ctx.component, options: QuestionRowOptions = {}): void {
   const openDetail = options.openDetail ?? ((target: RegisteredQuestion) => reportUiFailure(ctx.plugin.openQuestionDetail(target)));
   const row = parent.createDiv({ cls: "mia-row" });
@@ -99,6 +97,16 @@ export function renderQuestionRow(ctx: StudyPageContext, parent: HTMLElement, qu
   if (options.showWeakness) {
     const review = ctx.plugin.store.getReview(question.id);
     body.createEl("small", { text: `긴급도 ${weaknessUrgency(review)}점 · ${review?.lastRating === Rating.Again ? "못 암기" : "애매"}`, cls: "mia-row-urgency" });
+  }
+  if (options.mark) {
+    const { marked, toggle } = options.mark;
+    const button = row.createEl("button", {
+      type: "button",
+      cls: "mia-row-mark",
+      text: marked ? "★" : "☆",
+      attr: { "aria-pressed": String(marked), "aria-label": `${question.heading} 암기 표시` },
+    });
+    button.addEventListener("click", toggle);
   }
   row.createSpan({ text: "›", cls: "mia-row-more", attr: { "aria-hidden": "true" } });
 }
