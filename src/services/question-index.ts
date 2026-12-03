@@ -131,6 +131,11 @@ export class QuestionIndex {
     return this.initialized;
   }
 
+  /** 등록 목록의 복사본을 만들지 않고 현재 색인 스냅샷을 비교한다. */
+  get registeredVersion(): object {
+    return this.snapshot;
+  }
+
   get registered(): Array<QuestionRecord & { id: string }> {
     return this.snapshot.registered.slice();
   }

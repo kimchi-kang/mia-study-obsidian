@@ -714,7 +714,7 @@ export class MiaStudyView extends ItemView {
       else renderDashboard(this.pages, root, snapshot);
       this.renderedOverview = overviewSignature(this.route, snapshot);
     }
-    if (this.route === "questions") this.renderQuestionsRoute(root);
+    const renderOpenCandidates = this.route === "questions" ? this.renderQuestionsRoute(root) : undefined;
     if (this.route === "keywords") renderKeywords(this.pages, root);
     if (this.route === "study") {
       this.renderStudy(root);
@@ -735,6 +735,7 @@ export class MiaStudyView extends ItemView {
         .finally(() => { if (this.renderComponent === component) this.readingRestorePending = false; });
     } else root.onscroll = null;
     if (openDetails) restoreDetailsState(root, openDetails);
+    renderOpenCandidates?.();
     if (routeChanged) fadeInRouteContent(root, routeDirection(fromTab, toTab));
     if (routeChanged) staggerRouteItems(root);
     const filterPanel = root.querySelector<HTMLDetailsElement>(".mia-filter-panel");
@@ -906,11 +907,11 @@ export class MiaStudyView extends ItemView {
     };
   }
 
-  private renderQuestionsRoute(root: HTMLElement): void {
+  private renderQuestionsRoute(root: HTMLElement): (() => void) | undefined {
     const editing = this.editingSessionQuestion;
     const editTarget = editing ? { id: editing, focus: this.focusEditTarget, returnToStudy: () => this.returnFromQuestionEditor() } : null;
     if (editTarget) this.focusEditTarget = false;
-    renderQuestionsPage(this.pages, root, this.questionList, editTarget);
+    return renderQuestionsPage(this.pages, root, this.questionList, editTarget);
   }
 
   private renderQuestionHeading(element: HTMLElement, question: QuestionRecord): void {

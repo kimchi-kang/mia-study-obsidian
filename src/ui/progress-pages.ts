@@ -2,9 +2,9 @@ import { Modal, Notice, Platform } from "obsidian";
 import { calculateProgress, type ProgressCounts } from "../core/progress";
 import type { QuestionRecord } from "../core/models";
 import { queryQuestions, type ReviewFilter } from "../core/question-query";
-import { buildReviewQueue, type ReviewQueueOptions } from "../core/recommendation-engine";
+import { countReviewQueue } from "../core/recommendation-engine";
 import { dailyStudyCounts, studyDayStart } from "../core/study-management";
-import { summarizeStudyHistory, type StudyHistory } from "../core/study-history";
+import { studyStreak, summarizeStudyHistory, type StudyHistory } from "../core/study-history";
 import { errorMessage } from "./error-message";
 import { openEditorWithNotice } from "./editor-notice";
 import { renderQuestionHeading } from "./question-row";
@@ -26,13 +26,6 @@ const MAX_LISTED_DUPLICATE_FILES = 8;
 type RegisteredQuestion = QuestionRecord & { id: string };
 type OverviewRoute = "dashboard" | "progress";
 
-function reviewQueue(ctx: StudyPageContext, questions: RegisteredQuestion[], now = new Date(), dailyCounts?: ReviewQueueOptions["dailyCounts"]) {
-  return buildReviewQueue(questions, ctx.plugin.store.reviews, ctx.plugin.fsrs, {
-    management: ctx.plugin.store.settings.studyManagement, now,
-    ...(dailyCounts ? { dailyCounts } : {}),
-  });
-}
-
 function subjectQuestions(ctx: StudyPageContext, subject: string): RegisteredQuestion[] {
   return ctx.plugin.index.registered.filter(question => question.subject === subject);
 }
@@ -41,8 +34,11 @@ export function readOverview(ctx: StudyPageContext, route: OverviewRoute): Overv
   const { store, index, fsrs, studyUi } = ctx.plugin;
   const now = new Date();
   const questions = index.registered;
-  const dayStartsAt = store.settings.studyManagement.dayStartsAt;
-  const dailyCounts = dailyStudyCounts(store.reviews, store.settings.studyManagement, now);
+  const management = store.settings.studyManagement;
+  const { dayStartsAt } = management;
+  const reviews = store.reviews;
+  const dailyCounts = dailyStudyCounts(reviews, management, now);
+  const queueOptions = { management, now, dailyCounts };
   const day = studyDayStart(now, dayStartsAt).getTime();
   const { bySubject, ...counts } = calculateProgress(questions, store.reviews, fsrs, now);
   const subjects = new Map(ctx.plugin.listSubjects().map(subject => [subject, [] as RegisteredQuestion[]]));
@@ -54,9 +50,10 @@ export function readOverview(ctx: StudyPageContext, route: OverviewRoute): Overv
   const byName = new Map(bySubject.map(({ subject, counts }) => [subject, counts]));
   const cards = [...subjects].sort(([a], [b]) => a.localeCompare(b, "ko")).map(([subject, items]) => {
     const stats = byName.get(subject);
+    const available = countReviewQueue(items, reviews, fsrs, queueOptions);
     return { subject, total: stats?.total ?? 0, studied: stats?.studied ?? 0, fresh: stats?.new ?? 0,
       due: stats?.due ?? 0, again: stats?.again ?? 0, hard: stats?.hard ?? 0, good: stats?.good ?? 0, easy: stats?.easy ?? 0,
-      canStart: reviewQueue(ctx, items, now, dailyCounts).length > 0 };
+      canStart: available.due + available.fresh > 0 };
   });
   // 목표일 페이스·복습 예측 문구가 하루 상한을 쓰므로, 다른 기기에서 상한만 바뀌어도 다시 그리게 비교값에 넣는다.
   const { newCardsPerDay, reviewsPerDay } = store.settings.studyManagement;
@@ -66,15 +63,14 @@ export function readOverview(ctx: StudyPageContext, route: OverviewRoute): Overv
     history: summarizeStudyHistory(store.reviews, dayStartsAt, now),
     forecast: forecastReviews(questions, store.reviews, fsrs, dayStartsAt, now), retention: store.settings.targetRetention,
   };
-  const available = reviewQueue(ctx, questions, now, dailyCounts);
-  const availableNew = available.filter(question => fsrs.isNew(store.getReview(question.id))).length;
+  const { fresh: availableNew, due: availableDue } = countReviewQueue(questions, reviews, fsrs, queueOptions);
   const saved = studyUi.resume;
   const current = saved ? index.questionById(saved.queue[saved.queueIndex] ?? saved.seed[0] ?? "") : undefined;
   const crossFileDuplicates = index.crossFileDuplicates;
   return {
-    ...common, target: readTargetDates(ctx, now, true, questions)[0] ?? null, streak: summarizeStudyHistory(store.reviews, dayStartsAt, now).streak, total: counts.total, due: counts.due, fresh: counts.new, easy: counts.easy, today: counts.today,
+    ...common, target: readTargetDates(ctx, now, true, questions)[0] ?? null, streak: studyStreak(reviews, dayStartsAt, now), total: counts.total, due: counts.due, fresh: counts.new, easy: counts.easy, today: counts.today,
     stableRatio: counts.total ? Math.round(counts.stable / counts.total * 100) : 0,
-    weak: counts.again + counts.hard, availableNew, availableDue: available.length - availableNew,
+    weak: counts.again + counts.hard, availableNew, availableDue,
     // 오늘 할 일이 있는 과목이 위로 오게 복습 많은 순으로 두고, 같으면 기존 이름순을 지킨다(안정 정렬).
     cards: cards.map(({ again, hard, good, easy, ...card }) => ({ ...card, weak: again + hard })).sort((a, b) => b.due - a.due),
     resume: saved ? { current: current ? { heading: current.heading, filePath: current.filePath, subject: current.subject } : undefined,

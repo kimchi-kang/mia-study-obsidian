@@ -1,7 +1,8 @@
 import { isLeech } from "./study-automation";
 import { Rating, State } from "ts-fsrs";
-import { FsrsService } from "./fsrs-service";
+import { FsrsService, isInterdayReview } from "./fsrs-service";
 import { QuestionRecord, QuestionReviewState, QuestionType } from "./models";
+import { nextStudyDayStart } from "./study-management";
 
 export type ReviewFilter = "all" | "due" | "new" | "again" | "hard" | "good" | "easy" | "weak" | "leech" | "stable" | "today" | "hesitant";
 export type QuestionSort = "review" | "title" | "subject" | "type" | "created" | "updated" | "weak" | "ambiguous";
@@ -17,14 +18,19 @@ export interface QuestionQuery {
 }
 
 type RegisteredQuestion = QuestionRecord & { id: string };
+const DAY_MS = 86_400_000;
 const koreanCollator = new Intl.Collator("ko");
+const searchableTextCache = new WeakMap<QuestionRecord, string>();
+const keywordTextCache = new WeakMap<QuestionRecord, string>();
 
 function normalize(value: string): string {
   return value.trim().toLocaleLowerCase("ko");
 }
 
 function searchableText(question: QuestionRecord): string {
-  return [
+  const cached = searchableTextCache.get(question);
+  if (cached !== undefined) return cached;
+  const text = [
     question.heading,
     question.questionMarkdown,
     question.answerMarkdown,
@@ -33,13 +39,19 @@ function searchableText(question: QuestionRecord): string {
     ...question.coreKeywords.flatMap((keyword) => [keyword.label, keyword.target]),
     ...question.subKeywords.flatMap((keyword) => [keyword.label, keyword.target]),
   ].join("\n").toLocaleLowerCase("ko");
+  searchableTextCache.set(question, text);
+  return text;
 }
 
 function keywordText(question: QuestionRecord): string {
-  return [...question.coreKeywords, ...question.subKeywords]
+  const cached = keywordTextCache.get(question);
+  if (cached !== undefined) return cached;
+  const text = [...question.coreKeywords, ...question.subKeywords]
     .flatMap((keyword) => [keyword.label, keyword.target])
     .join("\n")
     .toLocaleLowerCase("ko");
+  keywordTextCache.set(question, text);
+  return text;
 }
 
 export function hasWeakRating(review: QuestionReviewState | undefined): boolean {
@@ -79,14 +91,68 @@ function matchesReview(
   return rating === Rating.Easy;
 }
 
+export function countReviewFilters(
+  questions: RegisteredQuestion[],
+  reviews: Readonly<Record<string, QuestionReviewState>>,
+  fsrsService: FsrsService,
+  filters: readonly ReviewFilter[],
+  now = new Date(),
+): Map<ReviewFilter, number> {
+  const counts = new Map(filters.map(filter => [filter, filter === "all" ? questions.length : 0]));
+  for (const question of questions) {
+    const review = reviews[question.id];
+    for (const [filter, count] of counts) {
+      if (filter !== "all" && matchesReview(filter, review, fsrsService, now)) counts.set(filter, count + 1);
+    }
+  }
+  return counts;
+}
+
 export function weaknessUrgency(review: QuestionReviewState | undefined, now = new Date()): number {
   if (!review || !hasWeakRating(review)) return 0;
   const base = review.lastRating === Rating.Again ? 100 : 60;
   const due = new Date(review.card.due).getTime();
   const overdue = Number.isFinite(due) && due < now.getTime()
-    ? Math.min(30, Math.floor((now.getTime() - due) / 86_400_000))
+    ? Math.min(30, Math.floor((now.getTime() - due) / DAY_MS))
     : 0;
   return base + overdue;
+}
+
+export function nextQuestionQueryChange(
+  questions: readonly RegisteredQuestion[],
+  reviews: Readonly<Record<string, QuestionReviewState>>,
+  query: QuestionQuery & { now: Date },
+  dayStartsAt: number,
+): number {
+  const tracksDue = query.review === "due" || query.sort === "review";
+  const tracksRecall = query.review === "stable" || query.sort === "review";
+  const weakSort = query.sort === "weak";
+  if (!tracksDue && !tracksRecall && !weakSort && query.review !== "today") return Infinity;
+
+  const now = query.now.getTime();
+  const offset = query.now.getTimezoneOffset() * 60_000;
+  let next = nextStudyDayStart(query.now, dayStartsAt).getTime();
+  for (const { id } of questions) {
+    const review = reviews[id];
+    if (!review) continue;
+    const { card } = review;
+    const due = Date.parse(card.due);
+    if (tracksDue && card.state !== State.New && !isInterdayReview(card) && due > now) next = Math.min(next, due);
+    if (weakSort && hasWeakRating(review) && Number.isFinite(due)) {
+      // 지연 긴급도는 기한을 기준으로 하루씩 올라가고 30일에서 멈춘다.
+      const step = Math.max(1, Math.floor((now - due) / DAY_MS) + 1);
+      if (step <= 30) next = Math.min(next, due + step * DAY_MS);
+    }
+    if (tracksRecall && card.state === State.Review && card.last_review) {
+      const last = new Date(card.last_review);
+      if (!Number.isFinite(last.getTime())) continue;
+      // FSRS가 사용하는 현지 시각 기준 경과 일수의 다음 변화 시점이다.
+      const elapsed = now - offset - (last.getTime() - last.getTimezoneOffset() * 60_000);
+      const step = Math.max(1, Math.floor(elapsed / DAY_MS) + 1);
+      next = Math.min(next, now + step * DAY_MS - elapsed);
+    }
+  }
+  return next;
 }
 
 function timestamp(question: RegisteredQuestion, key: "createdAt" | "updatedAt"): number {

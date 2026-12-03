@@ -26,6 +26,39 @@ function previousStudyDay(start: Date, dayStartsAt: number): Date {
   return studyDayStart(new Date(start.getTime() - 1), dayStartsAt);
 }
 
+function visitStudyDays(
+  reviews: Readonly<Record<string, QuestionReviewState>>,
+  dayStartsAt: number,
+  now: Date,
+  visit: (day: string, answerMs: unknown) => void,
+): void {
+  const nowMs = now.getTime();
+  for (const { history } of Object.values(reviews)) {
+    for (const { rating, review, answer_ms } of history) {
+      if (rating !== 1 && rating !== 2 && rating !== 3 && rating !== 4) continue;
+      const timestamp = Date.parse(review);
+      if (!Number.isFinite(timestamp) || timestamp > nowMs) continue;
+      visit(calendarDate(studyDayStart(new Date(timestamp), dayStartsAt)), answer_ms);
+    }
+  }
+}
+
+function countStreak(days: ReadonlySet<string> | ReadonlyMap<string, Activity>, todayStart: Date, dayStartsAt: number): number {
+  let day = days.has(calendarDate(todayStart)) ? todayStart : previousStudyDay(todayStart, dayStartsAt);
+  let streak = 0;
+  while (days.has(calendarDate(day))) {
+    streak++;
+    day = previousStudyDay(day, dayStartsAt);
+  }
+  return streak;
+}
+
+export function studyStreak(reviews: Readonly<Record<string, QuestionReviewState>>, dayStartsAt: number, now: Date): number {
+  const days = new Set<string>();
+  visitStudyDays(reviews, dayStartsAt, now, day => { days.add(day); });
+  return countStreak(days, studyDayStart(now, dayStartsAt), dayStartsAt);
+}
+
 export function summarizeStudyHistory(
   reviews: Readonly<Record<string, QuestionReviewState>>,
   dayStartsAt: number,
@@ -33,31 +66,19 @@ export function summarizeStudyHistory(
   weeks = 12,
 ): StudyHistory {
   const byDay = new Map<string, Activity>();
-  const nowMs = now.getTime();
-  for (const { history } of Object.values(reviews)) {
-    for (const { rating, review, answer_ms } of history) {
-      if (rating !== 1 && rating !== 2 && rating !== 3 && rating !== 4) continue;
-      const timestamp = Date.parse(review);
-      if (!Number.isFinite(timestamp) || timestamp > nowMs) continue;
-      const day = calendarDate(studyDayStart(new Date(timestamp), dayStartsAt));
-      const activity = byDay.get(day) ?? { count: 0, answerMs: 0 };
-      activity.count += 1;
-      activity.answerMs += normalizeAnswerMs(answer_ms) ?? 0;
-      byDay.set(day, activity);
-    }
-  }
+  visitStudyDays(reviews, dayStartsAt, now, (day, answerMs) => {
+    const activity = byDay.get(day) ?? { count: 0, answerMs: 0 };
+    activity.count += 1;
+    activity.answerMs += normalizeAnswerMs(answerMs) ?? 0;
+    byDay.set(day, activity);
+  });
 
   const todayStart = studyDayStart(now, dayStartsAt);
   const todayDate = calendarDate(todayStart);
   const today = byDay.get(todayDate) ?? { count: 0, answerMs: 0 };
-  let day = today.count ? todayStart : previousStudyDay(todayStart, dayStartsAt);
-  let streak = 0;
-  while (byDay.has(calendarDate(day))) {
-    streak++;
-    day = previousStudyDay(day, dayStartsAt);
-  }
+  const streak = countStreak(byDay, todayStart, dayStartsAt);
   const week = { count: 0, answerMs: 0 };
-  day = todayStart;
+  let day = todayStart;
   for (let i = 0; i < 7; i++, day = previousStudyDay(day, dayStartsAt)) {
     const activity = byDay.get(calendarDate(day));
     if (!activity) continue;

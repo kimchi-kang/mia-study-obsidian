@@ -205,6 +205,7 @@ export function parseQuestionFile(
   content: string,
   overrides: { subject?: string; deck?: string } = {},
 ): ParsedQuestionFile {
+  if (!/\[!question\]/i.test(content)) return { filePath, questions: [], diagnostics: [] };
   const lines = content.replaceAll("\r\n", "\n").split("\n");
   const fenced = fencedCodeLines(lines);
   const headings = collectHeadings(lines, fenced);

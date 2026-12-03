@@ -25,25 +25,6 @@ function emptyCounts(): ProgressCounts {
   return { total: 0, new: 0, studied: 0, due: 0, again: 0, hard: 0, good: 0, easy: 0, stable: 0, today: 0 };
 }
 
-function countQuestion(
-  counts: ProgressCounts,
-  review: QuestionReviewState | undefined,
-  fsrs: FsrsService,
-  now: Date,
-): void {
-  counts.total += 1;
-  if (fsrs.isNew(review)) counts.new += 1;
-  else counts.studied += 1;
-  if (fsrs.isDue(review, now)) counts.due += 1;
-  if (review?.lastRating === Rating.Again) counts.again += 1;
-  if (review?.lastRating === Rating.Hard) counts.hard += 1;
-  if (review?.lastRating === Rating.Good) counts.good += 1;
-  if (review?.lastRating === Rating.Easy) counts.easy += 1;
-  if (fsrs.isStable(review, now)) counts.stable += 1;
-  // "Today" is the study day (dayStartsAt), the same boundary the queue and dashboard use.
-  if (fsrs.isInStudyDay(review?.history.at(-1)?.review, now)) counts.today += 1;
-}
-
 export function calculateProgress(
   questions: readonly RegisteredQuestion[],
   reviews: Readonly<Record<string, QuestionReviewState>>,
@@ -54,9 +35,25 @@ export function calculateProgress(
   const subjects = new Map<string, ProgressCounts>();
   for (const question of questions) {
     const review = reviews[question.id];
-    countQuestion(overall, review, fsrs, now);
     const subject = subjects.get(question.subject) ?? emptyCounts();
-    countQuestion(subject, review, fsrs, now);
+    const fresh = fsrs.isNew(review);
+    const due = fsrs.isDue(review, now);
+    const rating = review?.lastRating;
+    const stable = fsrs.isStable(review, now);
+    // 대시보드와 같은 학습일 경계로 오늘 평가 여부를 판정한다.
+    const today = fsrs.isInStudyDay(review?.history.at(-1)?.review, now);
+    for (const counts of [overall, subject]) {
+      counts.total += 1;
+      if (fresh) counts.new += 1;
+      else counts.studied += 1;
+      if (due) counts.due += 1;
+      if (rating === Rating.Again) counts.again += 1;
+      if (rating === Rating.Hard) counts.hard += 1;
+      if (rating === Rating.Good) counts.good += 1;
+      if (rating === Rating.Easy) counts.easy += 1;
+      if (stable) counts.stable += 1;
+      if (today) counts.today += 1;
+    }
     subjects.set(question.subject, subject);
   }
   return {

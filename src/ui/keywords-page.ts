@@ -6,6 +6,7 @@ import type { KeywordNoteEntry } from "../services/keyword-operations";
 import { renderQuestionHeading } from "./question-row";
 import type { StudyPageContext } from "./study-page-context";
 import { renderCardManagementMenu } from "./card-management-menu";
+import { bindSearchInput } from "./search-input";
 
 /** 노트 변경·동기화로 화면을 다시 그려도 검색어와 정렬을 지키도록 화면(뷰)마다 기억한다. */
 const keywordViewState = new WeakMap<StudyPageContext, { query: string; sort: string }>();
@@ -58,6 +59,7 @@ export function renderKeywords(ctx: StudyPageContext, root: HTMLElement): void {
   sort.value = remembered.sort === "weak" ? "weak" : "linked";
   const grid = root.createDiv({ cls: "mia-keyword-grid" });
   const renderGrid = () => {
+    cancelSearch();
     const { keywordBuildUp } = ctx.plugin.studyUi.features;
     remembered.query = search.value;
     remembered.sort = sort.value;
@@ -143,10 +145,7 @@ export function renderKeywords(ctx: StudyPageContext, root: HTMLElement): void {
       cls: "mia-empty",
     });
   };
-  let composing = false;
-  search.addEventListener("compositionstart", () => { composing = true; });
-  search.addEventListener("compositionend", () => { composing = false; renderGrid(); });
-  search.addEventListener("input", () => { if (!composing) renderGrid(); });
+  const cancelSearch = bindSearchInput(search, ctx.component, value => { remembered.query = value; }, renderGrid);
   sort.addEventListener("change", renderGrid);
   renderGrid();
 }

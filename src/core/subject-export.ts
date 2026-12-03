@@ -76,6 +76,7 @@ export function parser() {
 }
 
 interface RenderContext {
+  markdownParser: ReturnType<typeof parser>;
   sourcePath: string;
   warnings: Set<string>;
   readImage?: ExportImageReader;
@@ -134,7 +135,7 @@ async function table(tokens: readonly Token[], context: RenderContext): Promise<
 }
 
 async function blocks(markdown: string, context: RenderContext): Promise<Array<Paragraph | Table>> {
-  const tokens = parser().parse(cleanExportMarkdown(markdown), {});
+  const tokens = context.markdownParser.parse(cleanExportMarkdown(markdown), {});
   const output: Array<Paragraph | Table> = [];
   const lists: Array<{ ordered: boolean; next: number; marker: boolean }> = [];
   let heading = false;
@@ -189,6 +190,7 @@ export async function exportSubjectDocx(
   const selected = presentation ? questions : questions.filter((question) => question.subject === subject).sort(compareExportNoteOrder);
   if (!selected.length) throw new Error("출력할 질문이 없습니다.");
   const title = `${subject} 질문 답변 정리${presentation?.titleSuffix ?? ""}`;
+  const markdownParser = parser();
   const warnings = new Set<string>();
   const children: Array<Paragraph | Table> = [new Paragraph({ text: title, heading: HeadingLevel.TITLE })];
   if (presentation) children.push(exportNote(presentation.summary));
@@ -206,7 +208,7 @@ export async function exportSubjectDocx(
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       sliceStartedAt = performance.now();
     }
-    const context: RenderContext = { sourcePath: question.filePath, warnings, pauseIfNeeded, ...(readImage ? { readImage } : {}) };
+    const context: RenderContext = { markdownParser, sourcePath: question.filePath, warnings, pauseIfNeeded, ...(readImage ? { readImage } : {}) };
     children.push(new Paragraph({ text: `질문 ${index + 1}`, heading: HeadingLevel.HEADING_2, keepNext: true, spacing: { before: 300, after: 100 } }));
     const status = presentation?.statusLines[index];
     if (status) children.push(exportNote(status));

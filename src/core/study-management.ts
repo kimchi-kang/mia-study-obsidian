@@ -112,6 +112,25 @@ export function dailyStudyCounts(reviews: Readonly<Record<string, QuestionReview
 
 export type DailyLimitReason = "new-limit" | "review-limit";
 
+export function isIntradayLearning(review: QuestionReviewState, studyStart: number): boolean {
+  const card = review.card;
+  // 평가 기록과 같은 기준으로, 오늘 시작한 학습 단계만 복습 한도에서 제외한다.
+  return (card.state === State.Learning || card.state === State.Relearning)
+    && Date.parse(card.last_review ?? card.due) >= studyStart;
+}
+
+export function managedQueueLimits(
+  scheduledCount: number, settings: StudyManagementSettings, counts: ReturnType<typeof dailyStudyCounts>,
+): { scheduled: number; newBudget: number; remainingNew: number } {
+  const remaining = Math.max(0, settings.reviewsPerDay - counts.review - (settings.newCardsIgnoreReviewLimit ? 0 : counts.fresh));
+  // 배열 slice의 끝 인덱스와 같은 방식으로 정수 개수를 구한다.
+  const scheduled = Math.min(scheduledCount, Math.trunc(remaining) || 0);
+  const remainingNew = settings.newCardsPerDay - counts.fresh;
+  const newBudget = Math.max(0, Math.min(remainingNew,
+    settings.newCardsIgnoreReviewLimit ? 9999 : remaining - scheduled));
+  return { scheduled, newBudget: Math.trunc(newBudget) || 0, remainingNew };
+}
+
 export function orderManagedQueue<T extends QuestionRecord & { id: string }>(
   due: T[], fresh: T[], reviews: Readonly<Record<string, QuestionReviewState>>, settings: StudyManagementSettings,
   now: Date, random: () => number, compareRecall: (left: string, right: string) => number,
@@ -125,13 +144,7 @@ export function orderManagedQueue<T extends QuestionRecord & { id: string }>(
     }
   };
   const start = studyDayStart(now, settings.dayStartsAt).getTime();
-  // ReviewLog.due stores the preceding last_review, not the scheduled due.
-  // Match that accounting: a step started before today consumes review budget
-  // even when its scheduled due falls within today (e.g. 03:55 -> 04:05).
-  const intraday = (item: T) => {
-    const card = reviews[item.id]!.card;
-    return (card.state === State.Learning || card.state === State.Relearning) && Date.parse(card.last_review ?? card.due) >= start;
-  };
+  const intraday = (item: T) => isIntradayLearning(reviews[item.id]!, start);
   const learning = due.filter(intraday).sort((a, b) => Date.parse(reviews[a.id]!.card.due) - Date.parse(reviews[b.id]!.card.due));
   const scheduled = due.filter(item => !intraday(item));
   if (settings.reviewOrder === "random") shuffle(scheduled);
@@ -151,7 +164,7 @@ export function orderManagedQueue<T extends QuestionRecord & { id: string }>(
   });
   if (settings.newCardOrder === "random") shuffle(fresh);
   const counts = dailyCounts ?? dailyStudyCounts(reviews, settings, now);
-  const remaining = Math.max(0, settings.reviewsPerDay - counts.review - (settings.newCardsIgnoreReviewLimit ? 0 : counts.fresh));
+  const limits = managedQueueLimits(scheduled.length, settings, counts);
   let orderedScheduled = scheduled;
   // Intraday steps remain first. Interday learning shares the review budget,
   // with its explicit placement applied before that budget is selected.
@@ -160,15 +173,12 @@ export function orderManagedQueue<T extends QuestionRecord & { id: string }>(
     const steps = scheduled.filter(interday), regular = scheduled.filter(item => !interday(item));
     orderedScheduled = settings.interdayLearningOrder === "before" ? [...steps, ...regular] : [...regular, ...steps];
   }
-  const selectedReviews = orderedScheduled.slice(0, remaining);
-  const remainingNew = settings.newCardsPerDay - counts.fresh;
-  const newBudget = Math.max(0, Math.min(remainingNew,
-    settings.newCardsIgnoreReviewLimit ? 9999 : remaining - selectedReviews.length));
-  const selectedNew = fresh.slice(0, newBudget);
+  const selectedReviews = orderedScheduled.slice(0, limits.scheduled);
+  const selectedNew = fresh.slice(0, limits.newBudget);
   if (onLimited) {
     for (const item of orderedScheduled.slice(selectedReviews.length)) onLimited(item.id, "review-limit");
     for (let index = selectedNew.length; index < fresh.length; index += 1) {
-      onLimited(fresh[index]!.id, index >= remainingNew ? "new-limit" : "review-limit");
+      onLimited(fresh[index]!.id, index >= limits.remainingNew ? "new-limit" : "review-limit");
     }
   }
   if (settings.newReviewOrder === "before") return [...learning, ...selectedNew, ...selectedReviews];

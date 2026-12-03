@@ -1,7 +1,7 @@
 import { reportUiFailure } from "./error-message";
 import { Component, Notice, Platform } from "obsidian";
 import { QUESTION_TYPES, type QuestionType } from "../core/models";
-import { type QuestionSort, type ReviewFilter, queryQuestions } from "../core/question-query";
+import { countReviewFilters, nextQuestionQueryChange, type QuestionSort, type ReviewFilter, queryQuestions } from "../core/question-query";
 import { memorizationMarkSaveError } from "../services/memorization-mark-store";
 import { openEditorWithNotice } from "./editor-notice";
 import { errorMessage } from "./error-message";
@@ -9,6 +9,7 @@ import { fadeInElement, slideInList, type ListMotion } from "./nav-glide";
 import { QuestionDetailView, type RegisteredQuestion } from "./question-detail-view";
 import { renderQuestionHeading, renderQuestionRow } from "./question-row";
 import type { StudyPageContext } from "./study-page-context";
+import { bindSearchInput } from "./search-input";
 
 const QUESTION_PAGE_SIZE = 50;
 
@@ -77,7 +78,7 @@ function prefersReducedMotion(element: HTMLElement): boolean {
   return Boolean(element.ownerDocument?.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 }
 
-export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement, state: QuestionListState, editTarget: SessionEditTarget | null): void {
+export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement, state: QuestionListState, editTarget: SessionEditTarget | null): (() => void) | undefined {
   const updateMark = (id: string) => {
     const marks = ctx.plugin.memorizationMarks;
     void marks.setMarked(id, !marks.isMarked(id)).catch(error => new Notice(memorizationMarkSaveError(error)));
@@ -124,11 +125,12 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
   // 휴대폰 2열 격자에서 글 입력칸 두 개(전체 폭)가 붙고 선택 칸 넷이 2×2로 맞도록 키워드 필터를 검색 바로 뒤에 둔다.
   const keyword = toolbar.createEl("input", { type: "search", placeholder: "키워드만 필터", attr: { "aria-label": "키워드 필터" } });
   keyword.value = state.keyword;
+  const registered = ctx.plugin.index.registered;
   const subject = toolbar.createEl("select", { attr: { "aria-label": "과목 필터" } });
   subject.createEl("option", { text: "전체 과목", value: "all" });
   const subjects = [...new Set([
     ...ctx.plugin.listSubjects(),
-    ...ctx.plugin.index.registered.map((question) => question.subject),
+    ...registered.map((question) => question.subject),
   ])].sort((a, b) => a.localeCompare(b, "ko"));
   subjects.forEach((item) => subject.createEl("option", { text: item, value: item }));
   subject.value = state.subject;
@@ -155,10 +157,7 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
   sort.value = state.sort;
 
   const chips = root.createDiv({ cls: "mia-filter-chips" });
-  const registered = ctx.plugin.index.registered;
-  const countFor = (filter: ReviewFilter): number => filter === "all" ? registered.length
-    : queryQuestions(registered, ctx.plugin.store.reviews, ctx.plugin.fsrs, { text: "", subject: "all", questionType: "all", review: filter, keyword: "", sort: "title" }).length;
-  const chipCounts = new Map(STATUS_CHIPS.map(({ review: filter }) => [filter, countFor(filter)]));
+  const chipCounts = countReviewFilters(registered, ctx.plugin.store.reviews, ctx.plugin.fsrs, STATUS_CHIPS.map(({ review }) => review));
   /** One rule for the chips and the dropdown: weak reads most-urgent first, leaving it restores the default order. */
   const applyReview = (filter: ReviewFilter) => {
     state.review = filter;
@@ -401,30 +400,55 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
     markSelected();
     void showPanel(question);
   };
+  let lastQuery: {
+    key: string;
+    version: object;
+    reviews: typeof ctx.plugin.store.reviews;
+    fsrs: typeof ctx.plugin.fsrs;
+    queriedAt: number;
+    expiresAt: number;
+    offset: number;
+    result: RegisteredQuestion[];
+  } | undefined;
+  const readQuery = (): RegisteredQuestion[] => {
+    const { index, store, fsrs } = ctx.plugin;
+    const reviews = store.reviews;
+    const { dayStartsAt } = store.settings.studyManagement;
+    const version = index.registeredVersion;
+    const now = new Date();
+    const query = {
+      text: state.text, subject: state.subject, questionType: state.type, review: state.review,
+      keyword: state.keyword, sort: state.sort,
+    };
+    const key = JSON.stringify(query);
+    const queriedAt = now.getTime();
+    const offset = now.getTimezoneOffset();
+    if (lastQuery?.key === key && lastQuery.version === version && lastQuery.reviews === reviews && lastQuery.fsrs === fsrs
+      && lastQuery.offset === offset && queriedAt >= lastQuery.queriedAt && queriedAt < lastQuery.expiresAt) return lastQuery.result;
+
+    const questions = index.registered;
+    const result = queryQuestions(questions, reviews, fsrs, { ...query, now });
+    const expiresAt = nextQuestionQueryChange(questions, reviews, { ...query, now }, dayStartsAt);
+    lastQuery = { key, version, reviews, fsrs, queriedAt, expiresAt, offset, result };
+    return result;
+  };
   // 관련 질문이 지금 검색·필터 결과에 없으면 패널로 고른 뒤 다음 목록 갱신 때 선택이 풀린다. 그런 문제는 상세 창으로 연다.
   const openRelated = (question: RegisteredQuestion): void => {
-    const visible = queryQuestions(ctx.plugin.index.registered, ctx.plugin.store.reviews, ctx.plugin.fsrs, {
-      text: state.text, subject: state.subject, questionType: state.type, review: state.review, keyword: state.keyword, sort: state.sort,
-    }).some(item => item.id === question.id);
+    const visible = readQuery().some(item => item.id === question.id);
     if (visible && (!state.markedOnly || ctx.plugin.memorizationMarks.isMarked(question.id))) openDetail(question);
     else reportUiFailure(ctx.plugin.openQuestionDetail(question));
   };
   let filteredIds: string[] = [];
   const renderList = (motion?: ListMotion) => {
+    cancelSearch();
+    cancelKeyword();
     // Results own their Markdown resources; replacing a page must release the old ones.
     if (listComponent) listOwner.removeChild(listComponent);
     listComponent = listOwner.addChild(new Component());
     ctx.renders.length = fixedRenderCount;
     list.empty();
     pagination.empty();
-    const filtered = queryQuestions(ctx.plugin.index.registered, ctx.plugin.store.reviews, ctx.plugin.fsrs, {
-      text: state.text,
-      subject: state.subject,
-      questionType: state.type,
-      review: state.review,
-      keyword: state.keyword,
-      sort: state.sort,
-    });
+    const filtered = readQuery();
     filteredIds = filtered.map(question => question.id);
     const marked = ctx.plugin.memorizationMarks?.markedIds(filteredIds) ?? [];
     const markedSet = new Set(marked);
@@ -474,14 +498,8 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
     if (!motion) for (const animation of list.getAnimations?.() ?? []) animation.cancel();
     if (motion) slideInList(list, motion);
   };
-  let searchComposing = false;
-  let keywordComposing = false;
-  search.addEventListener("compositionstart", () => { searchComposing = true; });
-  search.addEventListener("compositionend", () => { searchComposing = false; state.text = search.value; state.page = 0; renderList(); });
-  search.addEventListener("input", () => { if (!searchComposing) { state.text = search.value; state.page = 0; renderList(); } });
-  keyword.addEventListener("compositionstart", () => { keywordComposing = true; });
-  keyword.addEventListener("compositionend", () => { keywordComposing = false; state.keyword = keyword.value; state.page = 0; renderList(); });
-  keyword.addEventListener("input", () => { if (!keywordComposing) { state.keyword = keyword.value; state.page = 0; renderList(); } });
+  const cancelSearch = bindSearchInput(search, listOwner, value => { state.text = value; state.page = 0; renderChips(); }, () => renderList());
+  const cancelKeyword = bindSearchInput(keyword, listOwner, value => { state.keyword = value; state.page = 0; renderChips(); }, () => renderList());
   subject.addEventListener("change", () => { state.subject = subject.value; state.page = 0; renderList("filter"); });
   type.addEventListener("change", () => { state.type = type.value as QuestionListState["type"]; state.page = 0; renderList("filter"); });
   review.addEventListener("change", () => setReviewFilter(review.value as ReviewFilter));
@@ -529,9 +547,10 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
       });
     }
   }
-  if (ctx.plugin.index.candidates.length) {
+  const candidateCount = ctx.plugin.index.candidates.length;
+  if (candidateCount) {
     const details = root.createEl("details", { cls: "mia-candidates" });
-    details.createEl("summary", { text: `등록하지 않은 문제 후보 ${ctx.plugin.index.candidates.length}개` });
+    details.createEl("summary", { text: `등록하지 않은 문제 후보 ${candidateCount}개` });
     const candidateSearch = details.createEl("input", { type: "search", placeholder: "등록 후보 검색", attr: { "aria-label": "등록 후보 검색" }, cls: "mia-candidate-search" });
     const candidateList = details.createDiv();
     const renderCandidates = () => {
@@ -544,7 +563,7 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
       for (const question of matches.slice(0, state.candidateLimit)) {
         const row = candidateList.createDiv({ cls: "mia-candidate" });
         const label = row.createDiv({ cls: "mia-candidate-label" });
-        renderQuestionHeading(ctx, label.createEl("strong"), question);
+        renderQuestionHeading(ctx, label.createEl("strong"), question, listOwner);
         label.createEl("small", { text: question.filePath });
         const candidateActions = row.createDiv({ cls: "mia-inline-actions" });
         candidateActions.createEl("button", { text: "등록" }).addEventListener("click", () => ctx.plugin.editMetadata(question));
@@ -556,7 +575,18 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
       }
       if (!matches.length) candidateList.createEl("p", { text: "검색 조건에 맞는 후보가 없습니다.", cls: "mia-empty" });
     };
-    candidateSearch.addEventListener("input", () => { state.candidateLimit = 100; renderCandidates(); });
-    renderCandidates();
+    let rendered = false;
+    const renderWhenFirstOpened = () => {
+      if (!details.open || rendered) return;
+      rendered = true;
+      renderCandidates();
+    };
+    bindSearchInput(candidateSearch, listOwner, () => { state.candidateLimit = 100; }, () => {
+      if (rendered) renderCandidates();
+    });
+    details.addEventListener("toggle", renderWhenFirstOpened);
+    listOwner.register?.(() => details.removeEventListener("toggle", renderWhenFirstOpened));
+    return renderWhenFirstOpened;
   }
+  return undefined;
 }

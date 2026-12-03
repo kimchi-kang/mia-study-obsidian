@@ -1,4 +1,4 @@
-import { orderManagedQueue, type dailyStudyCounts, type DailyLimitReason } from "./study-management";
+import { dailyStudyCounts, isIntradayLearning, managedQueueLimits, orderManagedQueue, studyDayStart, type DailyLimitReason } from "./study-management";
 import type { StudyManagementSettings } from "./models";
 import { Rating } from "ts-fsrs";
 import { FsrsService } from "./fsrs-service";
@@ -115,6 +115,37 @@ function shuffle<T>(items: T[], random: () => number): void {
 }
 
 const filePathCollator = new Intl.Collator("ko", { numeric: true });
+
+export function countReviewQueue(
+  questions: QuestionRecord[],
+  reviews: Readonly<Record<string, QuestionReviewState>>,
+  fsrsService: FsrsService,
+  options: ReviewQueueOptions = {},
+): { due: number; fresh: number } {
+  const now = options.now ?? new Date();
+  const management = options.management;
+  const start = management ? studyDayStart(now, management.dayStartsAt).getTime() : 0;
+  let learning = 0;
+  let due = 0;
+  let fresh = 0;
+  for (const question of questions) {
+    if (!question.id) continue;
+    const review = reviews[question.id];
+    if (options.includeFuture && !management) {
+      if (fsrsService.isNew(review)) fresh++;
+      else due++;
+    } else if (fsrsService.isDue(review, now)) {
+      if (management && review && isIntradayLearning(review, start)) learning++;
+      else due++;
+    } else if (fsrsService.isNew(review)) {
+      fresh++;
+    }
+  }
+  if (!management) return { due, fresh };
+  const counts = options.dailyCounts ?? dailyStudyCounts(reviews, management, now);
+  const limits = managedQueueLimits(due, management, counts);
+  return { due: learning + limits.scheduled, fresh: Math.min(fresh, limits.newBudget) };
+}
 
 export function buildReviewQueue(
   questions: QuestionRecord[],
