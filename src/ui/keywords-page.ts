@@ -59,7 +59,6 @@ export function renderKeywords(ctx: StudyPageContext, root: HTMLElement): void {
   sort.value = remembered.sort === "weak" ? "weak" : "linked";
   const grid = root.createDiv({ cls: "mia-keyword-grid" });
   const renderGrid = () => {
-    cancelSearch();
     const { keywordBuildUp } = ctx.plugin.studyUi.features;
     remembered.query = search.value;
     remembered.sort = sort.value;
@@ -145,7 +144,7 @@ export function renderKeywords(ctx: StudyPageContext, root: HTMLElement): void {
       cls: "mia-empty",
     });
   };
-  const cancelSearch = bindSearchInput(search, ctx.component, value => { remembered.query = value; }, renderGrid);
+  bindSearchInput(search, value => { remembered.query = value; }, renderGrid);
   sort.addEventListener("change", renderGrid);
   renderGrid();
 }

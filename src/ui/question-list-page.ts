@@ -440,8 +440,6 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
   };
   let filteredIds: string[] = [];
   const renderList = (motion?: ListMotion) => {
-    cancelSearch();
-    cancelKeyword();
     // Results own their Markdown resources; replacing a page must release the old ones.
     if (listComponent) listOwner.removeChild(listComponent);
     listComponent = listOwner.addChild(new Component());
@@ -498,8 +496,9 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
     if (!motion) for (const animation of list.getAnimations?.() ?? []) animation.cancel();
     if (motion) slideInList(list, motion);
   };
-  const cancelSearch = bindSearchInput(search, listOwner, value => { state.text = value; state.page = 0; renderChips(); }, () => renderList());
-  const cancelKeyword = bindSearchInput(keyword, listOwner, value => { state.keyword = value; state.page = 0; renderChips(); }, () => renderList());
+  // 칩은 renderList() 안에서 다시 그리므로 여기서는 상태만 바꾼다.
+  bindSearchInput(search, value => { state.text = value; state.page = 0; }, () => renderList());
+  bindSearchInput(keyword, value => { state.keyword = value; state.page = 0; }, () => renderList());
   subject.addEventListener("change", () => { state.subject = subject.value; state.page = 0; renderList("filter"); });
   type.addEventListener("change", () => { state.type = type.value as QuestionListState["type"]; state.page = 0; renderList("filter"); });
   review.addEventListener("change", () => setReviewFilter(review.value as ReviewFilter));
@@ -581,7 +580,7 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
       rendered = true;
       renderCandidates();
     };
-    bindSearchInput(candidateSearch, listOwner, () => { state.candidateLimit = 100; }, () => {
+    bindSearchInput(candidateSearch, () => { state.candidateLimit = 100; }, () => {
       if (rendered) renderCandidates();
     });
     details.addEventListener("toggle", renderWhenFirstOpened);
