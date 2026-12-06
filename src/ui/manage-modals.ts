@@ -1,5 +1,6 @@
 import { renderQuestionTitle } from "./question-title";
 import { App, Component, Modal, Notice, Setting, type TextComponent } from "obsidian";
+import { splitSourceAttributionFooter } from "../core/source-attribution";
 import { keywordReferencesFromInput } from "../core/keyword-path";
 import { applyKeywordSuggestion, keywordSuggestions } from "../core/keyword-suggest";
 import type { ManagedQuestionDraft } from "../core/managed-question";
@@ -147,6 +148,8 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
   private newSubject = "";
   private question: string;
   private answer: string;
+  /** 편집 창에서 감춘 답 끝 원문 표기(앞 공백·구분선 포함). 저장 때 본문 뒤에 그대로 붙인다. */
+  private readonly answerFooter: string;
   private type: QuestionType;
   private coreNames: string;
   private subNames: string;
@@ -170,7 +173,10 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
     super(app, "long");
     this.subject = existing?.subject ?? subjects[0] ?? "";
     this.question = existing?.questionMarkdown ?? "";
-    this.answer = existing?.answerMarkdown ?? "";
+    // 답 끝의 원문 표기는 편집 창에 보이지 않게 하고, 저장할 때 그대로 되붙인다.
+    const split = existing ? splitSourceAttributionFooter(existing.answerMarkdown) : null;
+    this.answer = split?.body ?? existing?.answerMarkdown ?? "";
+    this.answerFooter = split?.footer ?? "";
     this.type = existing?.questionType ?? "정의형";
     this.coreNames = existing?.coreKeywords.map((item) => item.raw).join(", ") ?? "";
     this.subNames = existing?.subKeywords.map((item) => item.raw).join(", ") ?? "";
@@ -273,7 +279,8 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
       let controls: Array<{ element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLButtonElement; disabled: boolean }> = [];
       try {
         const question = this.question.trim();
-        const answer = this.answer.trim();
+        const answerBody = this.answer.trim();
+        const answer = answerBody ? answerBody + this.answerFooter : "";
         const coreKeywords = keywordReferencesFromInput(this.coreNames, this.keywordFolder);
         const subKeywords = keywordReferencesFromInput(this.subNames, this.keywordFolder);
         const subject = this.newSubject.trim() || this.subject;

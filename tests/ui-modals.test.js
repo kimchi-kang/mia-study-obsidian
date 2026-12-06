@@ -822,3 +822,26 @@ it("does not present the FSRS log's previous-review timestamp as a scheduled due
   expect(content(modal.contentEl)).toContain("계산 기준");
   expect(saved).toEqual(before);
 });
+
+describe("질문 편집 창의 원문 표기", () => {
+  const sourced = { ...question, answerMarkdown: "정답 본문\n\n---\n원문: [[자료/지리 12|지리 12]] · <1장 개요>" };
+  const open = () => {
+    const save = vi.fn(async () => {});
+    const modal = new ManagedQuestionModal({}, ["과목"], "키워드", sourced, new Map(), save);
+    modal.onOpen();
+    const answer = modal.contentEl.children.filter(child => child.tag === "textarea")[1];
+    return { modal, save, answer, submit: () => modal.contentEl.find("저장").handlers.get("click")() };
+  };
+  it("답 끝 원문 줄을 편집 칸에 보이지 않고, 고치지 않고 저장하면 원래 답을 그대로 보낸다", async () => {
+    const ui = open();
+    expect(ui.answer.value).toBe("정답 본문");
+    await ui.submit();
+    expect(ui.save.mock.calls[0][0].answerMarkdown).toBe(sourced.answerMarkdown);
+  });
+  it("본문을 고쳐도 원문 줄은 뒤에 그대로 붙는다", async () => {
+    const ui = open();
+    ui.answer.handlers.get("change")("고친 본문");
+    await ui.submit();
+    expect(ui.save.mock.calls[0][0].answerMarkdown).toBe("고친 본문\n\n---\n원문: [[자료/지리 12|지리 12]] · <1장 개요>");
+  });
+});
