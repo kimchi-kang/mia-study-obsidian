@@ -1418,6 +1418,25 @@ describe("memorization ordering and back navigation", () => {
     expect(ui.view.getState().queue).toEqual(["river", "plateau"]);
   });
 
+  it("chooses random or Q-number order next to the search-result memorization button", async () => {
+    const ui = setup({ start: false });
+    const [base] = ui.plugin.index.registered;
+    ui.plugin.index.registered = [
+      { ...base, id: "q10", heading: "Q10. 축척" },
+      { ...base, id: "q2", heading: "Q2. 경도" },
+      { ...base, id: "q1", heading: "Q1. 위도" },
+    ];
+    ui.plugin.studyUi.updateAppearance({ memorizationOrder: "random" });
+    ui.view.showQuestions("all");
+    const order = ui.view.contentEl.querySelectorAll("select").find(node => node.attrs["aria-label"] === "암기 순서");
+    expect(order.value).toBe("random");
+    order.value = "sequential";
+    order.handlers.get("change")();
+    expect(ui.plugin.studyUi.appearance.memorizationOrder).toBe("sequential");
+    await ui.exactButton("검색 결과 암기").click();
+    expect(ui.view.getState().queue).toEqual(["q1", "q2", "q10"]);
+  });
+
   it("deduplicates explicit sequential IDs without changing random browse or the exam order", () => {
     const ui = setup({ start: false, linked: true });
     const registered = ui.plugin.index.registered.map(question => question.id);

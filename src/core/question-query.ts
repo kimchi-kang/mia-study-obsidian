@@ -176,6 +176,19 @@ function compareQuestionNumbers(left: number[] | null, right: number[] | null): 
   return left.length - right.length;
 }
 
+/**
+ * 순서대로 암기할 때의 순서. Q번호가 붙은 문제가 하나라도 있으면 과목별 Q번호 순으로 다시 늘어놓고,
+ * 번호 없는 문제는 각 과목의 뒤에 원래 목록 순서대로 둔다. 번호가 하나도 없으면 목록 순서를 그대로 둔다.
+ */
+export function orderByQuestionNumber<T extends Pick<QuestionRecord, "heading" | "subject">>(questions: readonly T[]): T[] {
+  const keyed = questions.map((question, index) => ({ question, index, number: questionNumber(question.heading) }));
+  if (!keyed.some(({ number }) => number)) return [...questions];
+  return keyed.sort((left, right) => numericCollator.compare(left.question.subject, right.question.subject)
+    || compareQuestionNumbers(left.number, right.number)
+    || left.index - right.index)
+    .map(({ question }) => question);
+}
+
 function timestamp(question: RegisteredQuestion, key: "createdAt" | "updatedAt"): number {
   const value = question[key];
   const time = value ? Date.parse(value) : 0;

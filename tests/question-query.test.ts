@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Rating } from "ts-fsrs";
 import { FsrsService } from "../src/core/fsrs-service";
 import { QuestionRecord } from "../src/core/models";
-import { HESITATION_MS, isHesitant, queryQuestions, questionNumber } from "../src/core/question-query";
+import { HESITATION_MS, isHesitant, orderByQuestionNumber, queryQuestions, questionNumber } from "../src/core/question-query";
 
 const fsrs = new FsrsService({ targetRetention: 0.9, maximumIntervalDays: 36500 });
 
@@ -119,5 +119,19 @@ describe("과목·Q번호순 정렬", () => {
     expect(queryQuestions(questions, {}, fsrs, base).map(item => item.id))
       .toEqual(["g1", "g1b", "g1c", "g2", "g10", "plain", "s1", "s3"]);
     expect(queryQuestions(questions, {}, fsrs, { ...base, subject: "통계이론" }).map(item => item.id)).toEqual(["s1", "s3"]);
+  });
+});
+
+describe("순서대로 암기 순서", () => {
+  it("Q번호가 있으면 과목별 번호 순, 번호 없는 문제는 과목 뒤에 원래 순서대로 둔다", () => {
+    const item = (id: string, heading: string, subject = "지리학") => ({ id, heading, subject });
+    const listed = [item("plain-b", "지도 투영"), item("q10", "Q10. 축척"), item("s2", "Q2. 분산", "통계이론"),
+      item("q2", "Q2. 경도"), item("plain-a", "등고선"), item("q1", "Q1. 위도")];
+    expect(orderByQuestionNumber(listed).map(question => question.id)).toEqual(["q1", "q2", "q10", "plain-b", "plain-a", "s2"]);
+  });
+
+  it("Q번호가 하나도 없으면 목록 순서를 그대로 둔다", () => {
+    const listed = [{ id: "b", heading: "지형: 평원", subject: "통계이론" }, { id: "a", heading: "지형: 강", subject: "지리학" }];
+    expect(orderByQuestionNumber(listed).map(question => question.id)).toEqual(["b", "a"]);
   });
 });

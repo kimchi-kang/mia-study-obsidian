@@ -1,7 +1,7 @@
 import { reportUiFailure } from "./error-message";
 import { Component, Notice, Platform } from "obsidian";
 import { QUESTION_TYPES, type QuestionType } from "../core/models";
-import { countReviewFilters, nextQuestionQueryChange, type QuestionSort, type ReviewFilter, queryQuestions } from "../core/question-query";
+import { countReviewFilters, nextQuestionQueryChange, orderByQuestionNumber, type QuestionSort, type ReviewFilter, queryQuestions } from "../core/question-query";
 import { memorizationMarkSaveError } from "../services/memorization-mark-store";
 import { openEditorWithNotice } from "./editor-notice";
 import { errorMessage } from "./error-message";
@@ -192,6 +192,16 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
   const resultActions = resultBar.createDiv({ cls: "mia-inline-actions" });
   const testResults = resultActions.createEl("button", { text: "검색 결과 시험" });
   const browseResults = resultActions.createEl("button", { text: "검색 결과 암기" });
+  // 보기 설정의 「암기 순서」와 같은 값이다. 순서대로면 Q번호 순으로 넘긴다.
+  const browseOrder = resultActions.createEl("select", { cls: "mia-browse-order", attr: { "aria-label": "암기 순서" } });
+  browseOrder.createEl("option", { text: "순서대로 (Q번호)", value: "sequential" });
+  browseOrder.createEl("option", { text: "랜덤", value: "random" });
+  browseOrder.value = ctx.plugin.studyUi.appearance.memorizationOrder;
+  browseOrder.addEventListener("change", () => {
+    if (browseOrder.value === "sequential" || browseOrder.value === "random") {
+      ctx.plugin.studyUi.updateAppearance({ memorizationOrder: browseOrder.value });
+    }
+  });
   const interviewResults = Platform.isPhone ? null : resultActions.createEl("button", { text: "현재 목록으로 면접 연습" });
   const markedBrowse = markedChip ? resultActions.createEl("button", { type: "button", cls: "mia-mark-result" }) : null;
   const clearMarked = markedChip ? resultActions.createEl("button", { type: "button", cls: "mia-mark-result", text: "표시 해제" }) : null;
@@ -465,7 +475,10 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
     testResults.disabled = questions.length === 0;
     browseResults.disabled = questions.length === 0;
     testResults.onclick = () => ctx.startReview(questions.map((question) => question.id));
-    browseResults.onclick = () => ctx.startReview(questions.map((question) => question.id), "browse");
+    browseResults.onclick = () => {
+      const ordered = ctx.plugin.studyUi.appearance.memorizationOrder === "sequential" ? orderByQuestionNumber(questions) : questions;
+      ctx.startReview(ordered.map((question) => question.id), "browse");
+    };
     if (interviewResults) {
       interviewResults.disabled = questions.length === 0;
       interviewResults.onclick = () => ctx.openInterview({
