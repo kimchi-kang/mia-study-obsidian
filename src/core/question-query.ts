@@ -5,7 +5,7 @@ import { QuestionRecord, QuestionReviewState, QuestionType } from "./models";
 import { nextStudyDayStart } from "./study-management";
 
 export type ReviewFilter = "all" | "due" | "new" | "again" | "hard" | "good" | "easy" | "weak" | "leech" | "stable" | "today" | "hesitant";
-export type QuestionSort = "review" | "title" | "subject" | "type" | "created" | "updated" | "weak" | "ambiguous";
+export type QuestionSort = "review" | "title" | "number" | "subject" | "type" | "created" | "updated" | "weak" | "ambiguous";
 
 export interface QuestionQuery {
   text: string;
@@ -20,6 +20,8 @@ export interface QuestionQuery {
 type RegisteredQuestion = QuestionRecord & { id: string };
 const DAY_MS = 86_400_000;
 const koreanCollator = new Intl.Collator("ko");
+/** 과목명·제목 안의 숫자를 값으로 비교한다 (2장 < 10장). */
+const numericCollator = new Intl.Collator("ko", { numeric: true });
 const searchableTextCache = new WeakMap<QuestionRecord, string>();
 const keywordTextCache = new WeakMap<QuestionRecord, string>();
 
@@ -155,6 +157,25 @@ export function nextQuestionQueryChange(
   return next;
 }
 
+/**
+ * 제목 앞에 붙인 문제 번호(Q1, q 12, **Q3.**, [Q4], Q1-2 등)를 숫자 배열로 읽는다.
+ * 앞쪽 기호·공백은 건너뛰고, 하위 번호(Q1-2, Q1.2)는 뒤 원소로 둔다. 번호가 없으면 null.
+ */
+export function questionNumber(heading: string): number[] | null {
+  const match = /^[^\p{L}\p{N}]*Q\s*(\d+(?:\s*[-.]\s*\d+)*)/iu.exec(heading);
+  return match ? match[1]!.split(/\s*[-.]\s*/).map(Number) : null;
+}
+
+/** 번호 있는 문제가 먼저, 번호는 자리별 숫자 크기로, 같은 앞자리면 짧은 쪽(Q1 < Q1-2)이 먼저. */
+function compareQuestionNumbers(left: number[] | null, right: number[] | null): number {
+  if (!left || !right) return left ? -1 : right ? 1 : 0;
+  for (let index = 0; index < Math.min(left.length, right.length); index += 1) {
+    const difference = left[index]! - right[index]!;
+    if (difference !== 0) return difference;
+  }
+  return left.length - right.length;
+}
+
 function timestamp(question: RegisteredQuestion, key: "createdAt" | "updatedAt"): number {
   const value = question[key];
   const time = value ? Date.parse(value) : 0;
@@ -220,6 +241,15 @@ export function queryQuestions(
   const compareHeadings = (left: RegisteredQuestion, right: RegisteredQuestion) => koreanCollator.compare(left.heading, right.heading);
   const sort = query.sort;
   if (sort === "title") return filtered.sort(compareHeadings);
+  if (sort === "number") {
+    // 과목마다 Q번호를 따로 매기므로 과목끼리 묶고, 그 안에서 번호 순 → 번호 없는 문제는 뒤에 제목 순.
+    return filtered.map(question => ({ question, number: questionNumber(question.heading) }))
+      .sort((left, right) => numericCollator.compare(left.question.subject, right.question.subject)
+        || compareQuestionNumbers(left.number, right.number)
+        || numericCollator.compare(left.question.heading, right.question.heading)
+        || left.question.id.localeCompare(right.question.id))
+      .map(({ question }) => question);
+  }
   if (sort === "subject" || sort === "type") {
     const field = sort === "subject" ? "subject" : "questionType";
     return filtered.sort((left, right) => koreanCollator.compare(left[field], right[field]) || compareHeadings(left, right));

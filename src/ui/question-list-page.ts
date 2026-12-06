@@ -150,7 +150,7 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
   review.value = state.review;
   const sort = toolbar.createEl("select", { attr: { "aria-label": "정렬" } });
   const sortOptions: Array<[QuestionSort, string]> = [
-    ["review", "복습 우선"], ["title", "문제명"], ["subject", "과목별"], ["type", "유형별"],
+    ["review", "복습 우선"], ["number", "과목·Q번호순"], ["title", "문제명"], ["subject", "과목별"], ["type", "유형별"],
     ["created", "최근 생성"], ["updated", "최근 수정"], ["weak", "못 암기 우선"], ["ambiguous", "애매 우선"],
   ];
   sortOptions.forEach(([value, label]) => sort.createEl("option", { text: label, value }));
