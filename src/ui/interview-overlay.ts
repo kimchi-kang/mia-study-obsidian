@@ -312,6 +312,11 @@ export class InterviewSession {
     else if (action === "back5") this.seekBy(-5);
     else if (action === "forward5") this.seekBy(5);
     else if (action === "rate") this.screen?.querySelector<HTMLButtonElement>('.mia-interview-player button[data-action="rate"]')?.click();
+    else if (action.startsWith("mention-")) {
+      // 숫자 N은 화면에 보이는 N번째 핵심 키워드의 「언급?」 버튼과 같다. 없으면 조용히 무시한다.
+      const index = Number(action.slice("mention-".length)) - 1;
+      this.screen?.querySelectorAll<HTMLButtonElement>('button[data-action="mention"]')[index]?.click();
+    }
   }
 
   private transition(run: () => Promise<void>): void {
@@ -991,7 +996,13 @@ export class InterviewSession {
             item.mentionTouched = true;
             updateMentions();
           }, "mia-interview-mention");
+          // 숫자 키 단축키는 1~9번째 핵심 키워드까지만 있다.
+          const shortcut = toggles.length < 9 ? String(toggles.length + 1) : null;
           button.setAttribute("aria-label", `${label} 언급함`);
+          if (shortcut) {
+            button.setAttribute("aria-keyshortcuts", shortcut);
+            button.title = `언급 체크 (${shortcut})`;
+          }
           toggles.push({ target, button });
           holder.append(button);
         }

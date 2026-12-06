@@ -224,7 +224,11 @@ export type InterviewPhase = "practicing" | "completed" | "reviewing";
 export type InterviewKeyAction =
   | "next" | "rerecord" | "followup" | "escape" | "enter-review"
   | "toggle-play" | "prev" | "back5" | "forward5" | "fullscreen" | "rate"
-  | "toggle-retry" | "toggle-autoplay" | "skip-speech" | "replay-question";
+  | "toggle-retry" | "toggle-autoplay" | "skip-speech" | "replay-question"
+  | `mention-${MentionShortcutNumber}`;
+
+/** 리뷰에서 숫자 키 1~9로 N번째 핵심 키워드의 「언급?」 체크를 토글한다. */
+export type MentionShortcutNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
 export interface InterviewKeyInput {
   code: string;
@@ -255,6 +259,8 @@ export function interviewKeyAction(phase: InterviewPhase, input: InterviewKeyInp
   if (isComposing || ctrlKey || metaKey || altKey || (code === "Tab" && shiftKey)) return null;
   if (code === "Escape") return "escape";
   if (code === "KeyF" && phase !== "completed") return "fullscreen";
+  const mention = phase === "reviewing" ? /^(?:Digit|Numpad)([1-9])$/.exec(code) : null;
+  if (mention) return `mention-${Number(mention[1]) as MentionShortcutNumber}`;
   return shortcuts[phase].get(code) ?? null;
 }
 
