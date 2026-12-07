@@ -62,13 +62,14 @@ async function verifyFull() {
       if (result.status !== 0) throw new Error(`${label} failed (${result.signal ?? result.status}).`);
     };
     await record();
-    const testReport = join(output, "tests.json");
-    run("all tests and required synthetic vault audits", ["run", "test", "--", "--reporter=default", "--reporter=json", `--outputFile=${testReport}`]);
-    summary.tests = assertFullTestReport(JSON.parse(await readFile(testReport, "utf8")));
-    await record();
+    // 번들(main.js)을 직접 실행하는 테스트가 있으므로 빌드를 먼저 해서 지금 소스로 만든 main.js를 검사한다.
     run("type check and production build", ["run", "build"]);
     summary.typecheck = "passed";
     summary.productionBuild = "passed";
+    await record();
+    const testReport = join(output, "tests.json");
+    run("all tests and required synthetic vault audits", ["run", "test", "--", "--reporter=default", "--reporter=json", `--outputFile=${testReport}`]);
+    summary.tests = assertFullTestReport(JSON.parse(await readFile(testReport, "utf8")));
     summary.status = "passed";
   } catch (error) {
     summary.status = "failed";
