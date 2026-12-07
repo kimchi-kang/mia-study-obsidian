@@ -343,7 +343,11 @@ export class MiaStudyView extends ItemView {
       const saved = this.plugin.studyUi.resume;
       if (saved?.sessionMode === next.sessionMode && saved.queue.length === next.queue.length
         && saved.queue.every((id, index) => id === next.queue[index])) {
-        if (next.sessionMode === "recall") this.restoreSessionSummary(saved.sessionSummary, next.queue);
+        if (next.sessionMode === "recall") {
+          this.restoreSessionSummary(saved.sessionSummary, next.queue);
+          // 이어하기와 같이 작업 공간 복원도 집중 시험이면 첫 바퀴 동안 단기 재출제를 미룬다.
+          this.focusedReview = saved.focusedReview === true;
+        }
         if (initialRestore) {
           // Workspace hydration can precede the first question-index scan.
           // Keep persisted IDs until render can reconcile a ready index.
@@ -977,10 +981,14 @@ export class MiaStudyView extends ItemView {
     }
 
     // A deleted current question must reach the learning check before completion.
+    let skippedMissing = false;
     while (this.queueIndex < this.queue.length && !this.plugin.index.questionById(this.queue[this.queueIndex]!)) {
       this.resetAnswerClock();
       this.queueIndex += 1;
+      skippedMissing = true;
     }
+    // 정답 표시 여부는 실제로 보여 줄 위치를 기준으로 다시 정한다.
+    if (skippedMissing) this.answerVisible = this.session.answerVisibleAt(this.queueIndex);
     if (!this.readOnlyBrowse && this.queueIndex >= this.queue.length) {
       this.resetAnswerClock();
       const nextDue = this.refreshLearningQueue();
