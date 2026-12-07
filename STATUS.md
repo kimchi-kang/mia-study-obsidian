@@ -1,6 +1,8 @@
 # MIA Study 현재 작업·검증·배포 상태
 
-2026-12-07 KST. **현재 정식 배포는 1.11.6**입니다. 원문 표기 인식 확장(core/source-attribution). SOURCE_LINE 모듈 상수: 링크 뒤 꺾쇠 단원 또는 「공백+구분자(·•|—–-)+공백+설명」 꼬리, 링크 없는 「텍스트 공백[·•|]공백 텍스트」 형식. isFooterSourceLine: 느슨한 「원문: …」 줄이 마지막 비어 있지 않은 줄이고 바로 위(빈 줄 건너) 구분선이면 숨김. 「원문: [[예]]의 뜻」·마침표 문장은 유지. 사용자 실보관함 읽기 전용 점검: 「원문」 줄 520개 중 줄 규칙 미인식 3개(짧은 형식, 모두 답 끝 구분선 아래), 문제 917개 표시 후 남은 원문 줄 0. 새 테스트 6개. 기존 기대값·FSRS·저장 형식 변경 없음. Word·PDF 출력의 줄 단위 판정(subject-export)은 짧은 형식 3개를 여전히 남길 수 있음. verify:full 2,394 통과. 미확인: 실제 Obsidian 화면.
+2026-12-07 KST. **현재 정식 배포는 1.11.7**입니다. core/subject-export cleanExportMarkdown: 관리 줄([!mia] 블록·^mia-q 앵커) 제거 → withoutSourceAttribution(화면과 같은 원문 규칙, 답 끝 구분선 아래 짧은 줄 포함) → 코드 블록 밖 구분선 제거. Word·PDF 모두 이 함수를 거침. 새 테스트 1개(subject-export.test.ts), 기존 기대값·FSRS·저장 형식 변경 없음. verify:full 2,395 통과. 1.11.6 CI 성공(1.11.5 CI 실패는 installer-safety 5초 시간 초과 1건, 코드 변경과 무관). 미확인: 실제 Word·PDF 파일 열어 보기.
+
+2026-12-07 KST. **당시 정식 배포 1.11.6**입니다. 원문 표기 인식 확장(core/source-attribution). SOURCE_LINE 모듈 상수: 링크 뒤 꺾쇠 단원 또는 「공백+구분자(·•|—–-)+공백+설명」 꼬리, 링크 없는 「텍스트 공백[·•|]공백 텍스트」 형식. isFooterSourceLine: 느슨한 「원문: …」 줄이 마지막 비어 있지 않은 줄이고 바로 위(빈 줄 건너) 구분선이면 숨김. 「원문: [[예]]의 뜻」·마침표 문장은 유지. 사용자 실보관함 읽기 전용 점검: 「원문」 줄 520개 중 줄 규칙 미인식 3개(짧은 형식, 모두 답 끝 구분선 아래), 문제 917개 표시 후 남은 원문 줄 0. 새 테스트 6개. 기존 기대값·FSRS·저장 형식 변경 없음. Word·PDF 출력의 줄 단위 판정(subject-export)은 짧은 형식 3개를 여전히 남길 수 있음. verify:full 2,394 통과. 미확인: 실제 Obsidian 화면.
 
 2026-12-06 KST. **당시 정식 배포 1.11.5**입니다. 질문 편집 창(ManagedQuestionModal) 정답 칸에서 답 끝 원문 표기 숨김. core/source-attribution splitSourceAttributionFooter — withoutSourceAttribution과 같은 판정(hiddenAttributionLines 공통화)으로 숨김 줄이 끝에 연속(빈 줄 허용)일 때만 {body, footer} 분리, footer는 본문 뒤 공백·구분선 포함 원문 그대로. 저장 시 body.trim()+footer → 고치지 않으면 원래 answerMarkdown과 동일. 중간 위치·본문 빈 경우·\r 포함은 분리 안 함. 질문 칸은 그대로(첫 줄이 제목). 표시 화면(학습·상세·미리보기·면접)은 원래 숨기고 있었음. 새 테스트 4개(source-attribution 2, ui-modals 2). 기존 기대값·FSRS·저장 형식 변경 없음. verify:full 2,388 통과. 미확인: 실제 Obsidian 편집 창.
 
