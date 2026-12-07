@@ -6,7 +6,7 @@ import {
 import type { QuestionRecord } from "./models";
 import { compareExportNoteOrder } from "./export-priority";
 import { fencedCodeLines } from "./markdown-structure";
-import { isSourceAttributionLine } from "./source-attribution";
+import { withoutSourceAttribution } from "./source-attribution";
 
 export interface ExportImage {
   data: ArrayBuffer;
@@ -27,15 +27,17 @@ export function cleanExportMarkdown(markdown: string): string {
   const lines = markdown.replaceAll("\r\n", "\n").split("\n");
   const fenced = fencedCodeLines(lines);
   let metadata = false;
-  return lines.filter((line, index) => {
+  const kept = lines.filter((line, index) => {
     if (fenced[index]) return true;
     if (/^>\s*\[!mia\][+-]?(?:\s|$)/iu.test(line)) { metadata = true; return false; }
     if (metadata && /^>/.test(line)) return false;
     metadata = false;
-    if (/^\^mia-q-[A-Za-z0-9-]+\s*$/u.test(line)) return false;
-    if (isSourceAttributionLine(line)) return false;
-    return !/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/u.test(line);
-  }).join("\n").trim();
+    return !/^\^mia-q-[A-Za-z0-9-]+\s*$/u.test(line);
+  });
+  // 원문 표기는 화면과 같은 규칙(답 끝 구분선 아래 짧은 줄 포함)으로 가린 뒤, 남은 구분선을 지운다.
+  const shown = withoutSourceAttribution(kept.join("\n")).split("\n");
+  const shownFenced = fencedCodeLines(shown);
+  return shown.filter((line, index) => shownFenced[index] || !/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/u.test(line)).join("\n").trim();
 }
 
 export function parser() {

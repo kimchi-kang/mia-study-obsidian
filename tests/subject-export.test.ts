@@ -111,6 +111,14 @@ $x$2
     const source = "> [!mia]- 학습 정보\n> 유형: 정의형\n\n설명에서 원문:이라는 표현을 사용한다.\n\n**원문:** [[출처]]\n^mia-q-test";
     expect(cleanExportMarkdown(source)).toBe("설명에서 원문:이라는 표현을 사용한다.");
   });
+
+  it("화면과 같은 규칙으로 여러 형식의 원문 표기를 출력에서 뺀다", () => {
+    expect(cleanExportMarkdown("답안입니다.\n\n---\n원문: 지리 기출 Q13")).toBe("답안입니다.");
+    expect(cleanExportMarkdown("답안입니다.\n\n---\n원문: 지리_답변_종합.md · 1. 핵심 답변")).toBe("답안입니다.");
+    expect(cleanExportMarkdown("답안입니다.\n\n원문: [[자료/지리 기출|지리 기출]] · 2018 기출\n^mia-q-test")).toBe("답안입니다.");
+    const prose = "원문: 이 문장은 출처가 아니다.\n\n이어지는 설명";
+    expect(cleanExportMarkdown(prose)).toBe(prose);
+  });
 });
 
 
