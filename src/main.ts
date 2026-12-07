@@ -414,6 +414,8 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
       this.store.settings.keywordFolder,
       (metadata) => this.writeMetadata(question, metadata),
       (id) => this.index.questionById(id),
+      this.index.registered,
+      this.keywordNotesForSuggestions(),
     ));
   }
 

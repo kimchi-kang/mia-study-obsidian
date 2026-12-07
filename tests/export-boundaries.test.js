@@ -47,6 +47,13 @@ describe("export attachment trust and cleanup boundaries", () => {
     expect(run.resolve).not.toHaveBeenCalled(); expect(run.vault.readBinary).not.toHaveBeenCalled();
   });
   it.each([
+    "\\\\server\\share\\private.png", " https://example.invalid/private.png", "%20https://example.invalid/private.png",
+  ])("PDF 내보내기와 같은 규칙으로 네트워크 경로·앞 공백 외부 링크도 읽지 않는다: %s", async target => {
+    const run = host(attachment());
+    expect(await run.plugin.readExportImage(target, "MIA/수학/문제은행.md")).toBeNull();
+    expect(run.resolve).not.toHaveBeenCalled(); expect(run.vault.readBinary).not.toHaveBeenCalled();
+  });
+  it.each([
     ["성공률 50%.png", "성공률 50%.png", ["성공률 50%.png"]],
     ["a%20b.png", "a b.png", ["a b.png"]],
     ["a%20b.png", "a%20b.png", ["a b.png", "a%20b.png"]],

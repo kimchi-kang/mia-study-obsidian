@@ -7,6 +7,7 @@ import { errorMessage } from "./error-message";
 import { KeyboardAwareModal } from "./mobile-keyboard";
 import { MAX_FOLLOW_UPS } from "../core/follow-up";
 import { splitWikiLinkList } from "../core/markdown-structure";
+import { attachKeywordSuggestions, keywordSuggestionNames } from "./keyword-suggest-input";
 
 export class QuestionMetadataModal extends KeyboardAwareModal {
   private readonly titleRenderer = new Component();
@@ -21,6 +22,9 @@ export class QuestionMetadataModal extends KeyboardAwareModal {
     private readonly keywordFolder: string,
     private readonly onSubmit: (metadata: QuestionMetadataInput) => Promise<void>,
     resolveQuestion: (id: string) => QuestionRecord | undefined,
+    // 키워드 자동완성 후보 출처. 질문 수정 창과 같은 후보를 쓴다.
+    private readonly availableQuestions: ReadonlyArray<QuestionRecord> = [],
+    private readonly keywordNotes: ReadonlyArray<{ name: string; target: string }> = [],
   ) {
     super(app);
     this.type = question.questionType;
@@ -40,11 +44,16 @@ export class QuestionMetadataModal extends KeyboardAwareModal {
       QUESTION_TYPES.forEach((type) => dropdown.addOption(type, type));
       dropdown.setValue(this.type).onChange((value) => { this.type = value as QuestionType; });
     });
-    new Setting(this.contentEl).setName("핵심 키워드").setDesc("쉼표로 구분. 위키링크 형식도 지원합니다.").addText((text) => {
+    const keywordNames = keywordSuggestionNames(this.availableQuestions, this.keywordNotes, this.keywordFolder);
+    const coreSetting = new Setting(this.contentEl).setName("핵심 키워드").setDesc("쉼표로 구분. 위키링크 형식도 지원합니다.");
+    coreSetting.addText((text) => {
       text.setPlaceholder("레시피 원칙, 인구 분석").setValue(this.core).onChange((value) => { this.core = value; });
+      attachKeywordSuggestions(coreSetting.controlEl, text.inputEl, "핵심 키워드", keywordNames, () => [this.sub]);
     });
-    new Setting(this.contentEl).setName("보조 키워드").addText((text) => {
+    const subSetting = new Setting(this.contentEl).setName("보조 키워드");
+    subSetting.addText((text) => {
       text.setPlaceholder("대칭성, 폐곡면").setValue(this.sub).onChange((value) => { this.sub = value; });
+      attachKeywordSuggestions(subSetting.controlEl, text.inputEl, "보조 키워드", keywordNames, () => [this.core]);
     });
     new Setting(this.contentEl).setName("이어볼 문제").setDesc("문제 블록 링크를 쉼표로 구분합니다.").addText((text) => {
       text.setPlaceholder("[[노트#^mia-q-...]]").setValue(this.followUps).onChange((value) => { this.followUps = value; });

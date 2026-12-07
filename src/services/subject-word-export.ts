@@ -3,6 +3,7 @@ import type { App } from "obsidian";
 import { parseSubjectExportOptions, prepareSubjectExport, type SubjectExportFormat, type SubjectExportOptions } from "../core/export-priority";
 import type { FsrsService } from "../core/fsrs-service";
 import type { ExportImage, ExportImageReader, SubjectExportResult } from "../core/subject-export";
+import { isExternalExportImage } from "../core/subject-export-html";
 import { downloadsDirectory, openExportFile, printHtmlToPdf, revealExportFile, writeExportFile, type ExportReceipt } from "./export-file";
 import type { MiaHost } from "./mia-host";
 import { ensureFolder } from "./vault-files";
@@ -68,13 +69,12 @@ export function subjectExportFilename(subject: string, options: SubjectExportOpt
 }
 
 export async function readExportImage(app: App, target: string, source: string): Promise<ExportImage | null> {
-  // Resolve vault attachments only; exporting never fetches remote resources.
-  const isExternal = (path: string) => /^[a-z][a-z0-9+.-]*:/iu.test(path) || path.startsWith("//");
-  if (isExternal(target)) return null;
+  // 보관함 첨부만 읽는다. 외부 판정은 PDF 내보내기와 같은 규칙(isExternalExportImage)을 쓴다.
+  if (isExternalExportImage(target)) return null;
   let decoded = target;
   try { decoded = decodeURIComponent(target); }
   catch (error) { if (!(error instanceof URIError)) throw error; }
-  let file = isExternal(decoded) ? null : app.metadataCache.getFirstLinkpathDest(decoded, source);
+  let file = app.metadataCache.getFirstLinkpathDest(decoded, source);
   if (!(file instanceof TFile) && decoded !== target) file = app.metadataCache.getFirstLinkpathDest(target, source);
   if (!(file instanceof TFile)) return null;
   const extension = file.extension.toLowerCase();

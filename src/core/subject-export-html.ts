@@ -23,7 +23,8 @@ img { max-width: 100%; max-height: 240mm; width: auto; height: auto; object-fit:
 
 const externalTarget = /^(?:[a-z][a-z0-9+.-]*:|[/\\]{2})/iu;
 
-function isExternalImage(target: string): boolean {
+/** 내보내기에서 읽지 않을 외부 이미지 링크(URL 스킴, //·\\ 네트워크 경로)인지. 퍼센트 인코딩과 앞뒤 공백도 따진다. */
+export function isExternalExportImage(target: string): boolean {
   if (externalTarget.test(target.trim())) return true;
   try { return externalTarget.test(decodeURIComponent(target).trim()); }
   catch (error) { if (error instanceof URIError) return false; throw error; }
@@ -69,7 +70,7 @@ export async function exportSubjectHtml(
         if (token.type !== "image") continue;
         const target = String(token.attrGet("src") ?? "");
         const label = token.children ? md.renderer.renderInlineAsText(token.children, md.options, env) : token.content;
-        const image = !isExternalImage(target) && await readImage?.(target, sourcePath).catch(() => null);
+        const image = !isExternalExportImage(target) && await readImage?.(target, sourcePath).catch(() => null);
         if (image) {
           const type = image.type === "jpg" ? "jpeg" : image.type;
           images.set(token, `<img src="data:image/${type};base64,${encodeImage(image.data)}" alt="${escape(label)}">`);
