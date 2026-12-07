@@ -48,7 +48,9 @@ export async function printHtmlToPdf(html: string): Promise<ArrayBuffer> {
   const { mkdtemp, rm, writeFile }: typeof import("node:fs/promises") = require("node:fs/promises");
   const { tmpdir }: typeof import("node:os") = require("node:os");
   const { join }: typeof import("node:path") = require("node:path");
-  const { BrowserWindow } = desktopApi().remote;
+  // Obsidian이 쓰는 Electron에서 remote가 빠지면 숨김 창을 만들 수 없으므로 원인을 알려 준다.
+  const BrowserWindow = desktopApi().remote?.BrowserWindow;
+  if (typeof BrowserWindow !== "function") throw new Error("이 Obsidian 버전에서는 PDF 출력을 쓸 수 없습니다. Word로 출력해 주세요.");
   const directory = await mkdtemp(join(tmpdir(), "mia-subject-pdf-"));
   let window: PdfWindow | undefined;
   try {

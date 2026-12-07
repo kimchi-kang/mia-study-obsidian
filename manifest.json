@@ -3,7 +3,7 @@
   "name": "Major Study",
   "version": "1.11.7",
   "minAppVersion": "1.8.7",
-  "description": "Markdown-native question management, keyword connections, and FSRS-6 review inside Obsidian.",
+  "description": "Markdown-native question management, keyword connections, and FSRS-6 spaced review.",
   "author": "kimchi-kang",
   "isDesktopOnly": false
 }

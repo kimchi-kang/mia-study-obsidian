@@ -41,7 +41,7 @@ it.each(['config','plugins','plugin'])('rejects %s parent links outside the sele
  for(const name of assets)await writeFile(join(external,name),'EXTERNAL '+name);
  const result=install(pkg,vault);expect(result.status).not.toBe(0);
  for(const name of assets)expect(await readFile(join(external,name),'utf8')).toBe('EXTERNAL '+name);
-});
+},30_000); // Packs and runs the installer several times; slow CI runners need more than 5s.
 it('does not create a new vault after a misspelled nonexistent path',async()=>{const{root}=await setup(),pkg=await pack(root),missing=join(root,'typo');expect(install(pkg,missing).status).not.toBe(0);await expect(lstat(missing)).rejects.toMatchObject({code:'ENOENT'});},30_000); // Packs and runs the installer; slow CI runners need more than 5s.
 it('accepts a config link whose resolved directory remains within the vault',async()=>{const{root,vault}=await setup(),pkg=await pack(root),config=join(vault,'actual-config');await mkdir(config);await symlink(config,join(vault,'.obsidian'),'dir');expect(install(pkg,vault).status).toBe(0);await installed(pkg,join(config,'plugins/mia-study'));},30_000); // Packs and runs the installer; slow CI runners need more than 5s.
 it('accepts an explicitly selected vault alias',async()=>{const{root,vault,plugin}=await setup(),pkg=await pack(root),alias=join(root,'vault-alias');await symlink(vault,alias,'dir');expect(install(pkg,alias).status).toBe(0);await installed(pkg,plugin);},30_000); // Packs and runs the installer; slow CI runners need more than 5s.
@@ -54,11 +54,11 @@ it.each(['missing','empty','version'])('rejects %s source input before altering 
  const{root,vault,plugin}=await setup(),old=await pack(root,'old'),current=await pack(root),data=await preserved(vault,plugin);expect(install(old,vault).status).toBe(0);
  if(kind==='missing')await rm(join(current,'styles.css'));else if(kind==='empty')await writeFile(join(current,'styles.css'),'');else await writeFile(join(current,'package.json'),'{"version":"wrong"}');
  expect(install(current,vault).status).not.toBe(0);await installed(old,plugin);await unchanged(data);
-});
+},30_000); // Packs and runs the installer several times; slow CI runners need more than 5s.
 it('rejects invalid arguments and unsupported custom-config arguments without touching the default config',async()=>{
  const{root,vault}=await setup(),pkg=await pack(root),script=join(pkg,'scripts/install-local.mjs');
  for(const args of [[],['--vault','relative'],['--vault',vault,'--config-dir','.custom']]){expect(spawnSync(process.execPath,[script,...args],{cwd:root,encoding:'utf8'}).status).not.toBe(0);await expect(lstat(join(vault,'.obsidian'))).rejects.toMatchObject({code:'ENOENT'});}
-});
+},30_000); // Packs and runs the installer several times; slow CI runners need more than 5s.
 async function faultHook(root,plugin,outcome,operation='rename',name=outcome==='error'?'styles.css':'main.js'){
  const target=await realpath(plugin),marker=join(root,'checkpoint'),hook=join(root,'hook.mjs');
  await writeFile(hook,`import fs from 'node:fs/promises';import{dirname,basename}from'node:path';import{syncBuiltinESMExports}from'node:module';
@@ -73,7 +73,7 @@ it.each(['error','kill'])('preserves complete files and user data after injected
  const result=install(current,vault,['--import',hook]);expect(result.status).not.toBe(0);if(outcome==='kill')expect(result.signal).toBe('SIGKILL');else expect(result.stderr).toContain('QA_INSTALL_FAULT');expect(await readFile(marker,'utf8')).toContain('rename');await unchanged(data);
  for(const name of assets){const bytes=await readFile(join(plugin,name));expect(bytes.equals(await readFile(join(old,name)))||bytes.equals(await readFile(join(current,name)))).toBe(true);}
  expect(install(current,vault).status).toBe(0);await installed(current,plugin);await unchanged(data);expect((await readdir(plugin)).filter(n=>n.endsWith('.tmp'))).toEqual([]);
-});
+},30_000); // Packs and runs the installer several times; slow CI runners need more than 5s.
 
 it.each(assets)('preserves data and repairs installation after SIGKILL following staging %s',async name=>{
  const{root,vault,plugin}=await setup(),old=await pack(root,'old'),current=await pack(root),data=await preserved(vault,plugin);expect(install(old,vault).status).toBe(0);
@@ -83,7 +83,7 @@ it.each(assets)('preserves data and repairs installation after SIGKILL following
  // A rerun repairs the deployable set; it must not delete unrelated or possibly shared temp files.
  const unrelated=join(plugin,'.other.tmp');await writeFile(unrelated,'keep');
  expect(install(current,vault).status).toBe(0);await installed(current,plugin);await unchanged(data);expect(await readFile(unrelated,'utf8')).toBe('keep');
-});
+},30_000); // Packs and runs the installer several times; slow CI runners need more than 5s.
 
 
 it.each(assets.flatMap(asset=>[['old','new',asset],['new','old',asset]]))('detects overlapping %s then %s installs paused after %s, and repairs on rerun',async(firstLabel,secondLabel,asset)=>{
@@ -99,7 +99,7 @@ it.each(assets.flatMap(asset=>[['old','new',asset],['new','old',asset]]))('detec
   for(const name of assets){const value=await readFile(join(plugin,name));expect(value.equals(await readFile(join(first,name)))||value.equals(await readFile(join(second,name)))).toBe(true);}
   expect(install(first,vault).status).toBe(0);await installed(first,plugin);await unchanged(data);
  }finally{if(child.exitCode===null&&child.signalCode===null){child.kill('SIGKILL');await completed;}}
-});
+},30_000); // Packs and runs the installer several times; slow CI runners need more than 5s.
 
 it.each(['read-error','changed-content'])('rejects %s at install verification and preserves study files through a clean retry',async fault=>{
  const{root,vault,plugin}=await setup(),pkg=await pack(root),data=await preserved(vault,plugin);expect(install(pkg,vault).status).toBe(0);
@@ -107,7 +107,7 @@ it.each(['read-error','changed-content'])('rejects %s at install verification an
  await writeFile(hook,`import fs from 'node:fs/promises';import{dirname,basename}from'node:path';import{syncBuiltinESMExports}from'node:module';const rename=fs.rename,read=fs.readFile,write=fs.writeFile;let verifying=false;fs.rename=async(a,b,...rest)=>{const result=await rename(a,b,...rest);if(basename(b)==='manifest.json'&&await fs.realpath(dirname(b))===${JSON.stringify(target)}){verifying=true;if(${JSON.stringify(fault)}==='changed-content')await write(${JSON.stringify(join(target,'main.js'))},'QA externally replaced asset');}return result;};fs.readFile=async(path,...rest)=>{if(verifying&&${JSON.stringify(fault)}==='read-error'&&path===${JSON.stringify(join(target,'main.js'))}){const error=Error('QA_VERIFY_READ');error.code='EIO';throw error;}return read(path,...rest);};syncBuiltinESMExports();`);
  const result=install(pkg,vault,['--import',hook]);expect(result.status).not.toBe(0);expect(result.stdout).not.toContain('Installed MIA');expect(result.stderr).toContain(fault==='read-error'?'QA_VERIFY_READ':'검증');await unchanged(data);
  expect(install(pkg,vault).status).toBe(0);await installed(pkg,plugin);await unchanged(data);
-});
+},30_000); // Packs and runs the installer several times; slow CI runners need more than 5s.
 
 
 it.each([['rename','styles.css'],['rename','manifest.json'],['readFile','main.js'],['readFile','styles.css'],['readFile','manifest.json']])('recovers the complete requested install after SIGKILL following %s %s',async(operation,name)=>{
