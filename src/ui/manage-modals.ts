@@ -425,7 +425,18 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
       if (matches.length > 50) results.createEl("p", { text: "검색어를 입력해 더 좁혀보세요. 처음 50개를 표시합니다.", cls: "mia-muted" });
     };
     searchSetting.addSearch((search) => {
-      search.setPlaceholder("과목, 제목, 질문 내용").onChange((value) => { query = value.trim(); render(); });
+      let composing = false;
+      search.inputEl?.addEventListener("compositionstart", () => { composing = true; });
+      search.inputEl?.addEventListener("compositionend", () => {
+        composing = false;
+        query = search.inputEl.value.trim();
+        render();
+      });
+      search.setPlaceholder("과목, 제목, 질문 내용").onChange((value) => {
+        if (composing) return;
+        query = value.trim();
+        render();
+      });
     });
     render();
   }

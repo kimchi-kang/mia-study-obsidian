@@ -10,7 +10,7 @@ import { memorizationMarkSaveError } from "../services/memorization-mark-store";
 import { errorMessage } from "./error-message";
 import { ConfirmDeleteModal } from "./manage-modals";
 import { renderQuestionTitle } from "./question-title";
-import { GRADE_HINTS } from "./study-grades";
+import { GRADE_HINTS, GRADE_LABELS } from "./study-grades";
 import { dialogKey, ModalOpenGuard } from "./modal-open-guard";
 
 export type RegisteredQuestion = QuestionRecord & { id: string };
@@ -18,13 +18,6 @@ export type RegisteredQuestion = QuestionRecord & { id: string };
 function isRegisteredQuestion(question: QuestionRecord): question is RegisteredQuestion {
   return typeof question.id === "string";
 }
-
-const RATING_LABELS: Record<number, string> = {
-  [Rating.Again]: "못 암기",
-  [Rating.Hard]: "애매",
-  [Rating.Good]: "암기",
-  [Rating.Easy]: "너무 쉬움",
-};
 
 export interface QuestionDetailActions {
   study: () => void;
@@ -128,7 +121,7 @@ export class QuestionDetailView {
     const history = body.createDiv({ cls: "mia-history" });
     for (const entry of [...(review?.history ?? [])].reverse()) {
       // ts-fsrs의 log.due는 last_review가 있으면 그 값, 없으면 due를 사용한다.
-      history.createDiv({ text: `${new Date(entry.review).toLocaleString("ko-KR")} · ${RATING_LABELS[entry.rating] ?? entry.rating} · 계산 기준 ${new Date(entry.due).toLocaleString("ko-KR")}${entry.answer_ms === undefined ? "" : ` · 떠올린 시간 ${formatAnswerDuration(entry.answer_ms)}`}` });
+      history.createDiv({ text: `${new Date(entry.review).toLocaleString("ko-KR")} · ${GRADE_LABELS[entry.rating as StudyGrade] ?? entry.rating} · 계산 기준 ${new Date(entry.due).toLocaleString("ko-KR")}${entry.answer_ms === undefined ? "" : ` · 떠올린 시간 ${formatAnswerDuration(entry.answer_ms)}`}` });
     }
     if (!review?.history.length) history.createEl("p", { text: "아직 복습 기록이 없습니다.", cls: "mia-muted" });
 
@@ -137,7 +130,7 @@ export class QuestionDetailView {
     const status = statusPanel.createDiv({ cls: "mia-detail-status" });
     const ratings = status.createDiv({ cls: "mia-ratings" });
     for (const grade of [Rating.Again, Rating.Hard, Rating.Good, Rating.Easy] as StudyGrade[]) {
-      const button = ratings.createEl("button", { text: RATING_LABELS[grade] ?? String(grade) });
+      const button = ratings.createEl("button", { text: GRADE_LABELS[grade] });
       this.mutationButtons.push(button);
       button.setAttribute("title", GRADE_HINTS[grade]);
       button.dataset.action = `rate-${grade}`;

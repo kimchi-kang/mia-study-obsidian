@@ -299,12 +299,16 @@ export class QuestionOperations {
     if (!inserted) throw new Error("이동한 원본 문제를 확인하지 못했습니다.");
     onPersisted?.(inserted);
     const keywordError = await this.saveKeywordsAfterQuestion(draft, inserted.filePath);
-    await this.host.index.refreshFile(oldFile);
-    await this.host.index.refreshFile(nextFile);
-    const written = new Map([[question.filePath, oldContent], [nextPath, nextContent]]);
-    if (managedSource) await this.notes.sync(question.subject, await this.notes.questions(question.subject, written));
-    await this.notes.sync(draft.subject, await this.notes.questions(draft.subject, written));
-    await this.followUps.refreshIncoming([question.id]);
+    try {
+      await this.host.index.refreshFile(oldFile);
+      await this.host.index.refreshFile(nextFile);
+      const written = new Map([[question.filePath, oldContent], [nextPath, nextContent]]);
+      if (managedSource) await this.notes.sync(question.subject, await this.notes.questions(question.subject, written));
+      await this.notes.sync(draft.subject, await this.notes.questions(draft.subject, written));
+      await this.followUps.refreshIncoming([question.id]);
+    } catch (error) {
+      throw new Error(`원본 문제는 저장됐지만 화면·연결 노트 갱신을 완료하지 못했습니다. 입력 내용은 유지됩니다. 다시 저장해 갱신을 재시도하세요. (${error instanceof Error ? error.message : String(error)})`, { cause: error });
+    }
     if (keywordError) throw keywordError;
   }
 

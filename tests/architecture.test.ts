@@ -18,6 +18,13 @@ const UI_IMPORT = /from ["']\.\.\/ui\//;
 // API is allowed in main.ts, which injects it into services as recovery callbacks.
 const WEB_STORAGE = /\blocalStorage\b/;
 const DIRECT_VAULT_PERSISTENCE = /(?:saveData|vault\.process)\s*\(/;
+const OBSIDIAN_MODULE_CALL = /\b(?:import|require)\s*\(\s*["']obsidian["']/;
+const OUTER_LAYER_MODULE_CALL = /\b(?:import|require)\s*\(\s*["']\.\.\/(?:(?:services|ui)\/|main["'])/;
+const UI_MODULE_CALL = /\b(?:import|require)\s*\(\s*["']\.\.\/ui\//;
+const DIRECT_VAULT_WRITE = /\bvault\.(?:create|createBinary|createFolder|modify|modifyBinary|append|delete|trash|rename|copy)\s*\(/;
+const DIRECT_ADAPTER_WRITE = /\bvault\.adapter\.(?:write|writeBinary|append|remove|rmdir|rename|copy|mkdir|trashSystem|trashLocal|process)\s*\(/;
+const DIRECT_FILE_MANAGER_WRITE = /\bfileManager\.(?:renameFile|trashFile|processFrontMatter)\s*\(/;
+const DIRECT_FOLDER_CREATION = /\bensureFolder\s*\(/;
 
 interface Rule { name: string; path: string; forbidden: RegExp }
 
@@ -26,13 +33,20 @@ const rulesFor: Record<Layer, (file: string) => Rule[]> = {
     { name: `core/${file} does not depend on Obsidian`, path: `core/${file}`, forbidden: OBSIDIAN_IMPORT },
     { name: `core/${file} does not import services, UI or main`, path: `core/${file}`, forbidden: OUTER_LAYER_IMPORT },
     { name: `core/${file} does not use Web Storage`, path: `core/${file}`, forbidden: WEB_STORAGE },
+    { name: `core/${file} does not load Obsidian with import or require`, path: `core/${file}`, forbidden: OBSIDIAN_MODULE_CALL },
+    { name: `core/${file} does not load services, UI or main with import or require`, path: `core/${file}`, forbidden: OUTER_LAYER_MODULE_CALL },
   ],
   services: (file) => [
     { name: `services/${file} does not depend on UI`, path: `services/${file}`, forbidden: UI_IMPORT },
     { name: `services/${file} does not use Web Storage`, path: `services/${file}`, forbidden: WEB_STORAGE },
+    { name: `services/${file} does not load UI with import or require`, path: `services/${file}`, forbidden: UI_MODULE_CALL },
   ],
   ui: (file) => [
     { name: `ui/${file} does not persist vault data directly`, path: `ui/${file}`, forbidden: DIRECT_VAULT_PERSISTENCE },
+    { name: `ui/${file} does not write directly through the vault`, path: `ui/${file}`, forbidden: DIRECT_VAULT_WRITE },
+    { name: `ui/${file} does not write directly through the vault adapter`, path: `ui/${file}`, forbidden: DIRECT_ADAPTER_WRITE },
+    { name: `ui/${file} does not write directly through the file manager`, path: `ui/${file}`, forbidden: DIRECT_FILE_MANAGER_WRITE },
+    { name: `ui/${file} does not create folders directly`, path: `ui/${file}`, forbidden: DIRECT_FOLDER_CREATION },
   ],
 };
 

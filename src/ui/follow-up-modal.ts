@@ -4,6 +4,7 @@ import { MAX_FOLLOW_UPS, normalizeFollowUpIds } from "../core/follow-up";
 import { QuestionRecord } from "../core/models";
 import { errorMessage } from "./error-message";
 import { KeyboardAwareModal } from "./mobile-keyboard";
+import { bindSearchInput } from "./search-input";
 import { labelToggle } from "./toggle-label";
 
 type RegisteredQuestion = QuestionRecord & { id: string };
@@ -43,7 +44,6 @@ export class FollowUpModal extends KeyboardAwareModal {
       .setDesc("선택한 질문에도 현재 질문을 자동 연결하고, 해제한 양방향 연결은 함께 제거합니다.")
       .addToggle((toggle) => labelToggle(toggle, "양방향 연결").onChange((value) => { this.bidirectional = value; }));
     const list = this.contentEl.createDiv({ cls: "mia-followup-list" });
-    let composing = false;
 
     const render = () => {
       list.empty();
@@ -79,9 +79,7 @@ export class FollowUpModal extends KeyboardAwareModal {
       if (!matches.length) list.createEl("p", { text: "연결할 수 있는 질문이 없습니다.", cls: "mia-empty" });
     };
 
-    search.addEventListener("compositionstart", () => { composing = true; });
-    search.addEventListener("compositionend", () => { composing = false; this.query = search.value; render(); });
-    search.addEventListener("input", () => { if (!composing) { this.query = search.value; render(); } });
+    bindSearchInput(search, (value) => { this.query = value; }, render);
     subject.addEventListener("change", () => { this.subject = subject.value; render(); });
     render();
 

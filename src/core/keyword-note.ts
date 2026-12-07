@@ -41,6 +41,12 @@ export function readKeywordMeaning(content: string): string {
   return section ? lines.slice(section.start + 1, section.end).join("\n").trim() : "";
 }
 
+export function readKeywordDisplayMeaning(content: string): string {
+  return /^ {0,3}##\s+의미\s*$/m.test(content)
+    ? readKeywordMeaning(content)
+    : content.replace(/^\uFEFF?\s*# [^\n]*\n?/, "").trim();
+}
+
 export function updateKeywordMeaning(content: string, name: string, meaning: string): string {
   const safeMeaning = validateKeywordMeaning(meaning);
   const newline = content.includes("\r\n") ? "\r\n" : "\n";

@@ -65,7 +65,6 @@ export class MiaStudyView extends ItemView {
   private editingSessionQuestion: string | null = null;
   private sessionEditGeneration = 0;
   private editedSessionQuestion: string | null = null;
-  private focusEditTarget = false;
   private readonly changedGradedAnswers = new Set<string>();
   private queue: string[] = [];
   private queueIndex = 0;
@@ -240,16 +239,11 @@ export class MiaStudyView extends ItemView {
 
   startReview(questionIds?: string[], mode: MiaSessionMode = "recall", focused = false): void {
     if (this.reviewSavePending()) return;
-    this.clearResultPopup();
+    this.resetSessionState();
     if (this.readingTimer !== null) { window.clearTimeout(this.readingTimer); this.readingTimer = null; }
-    this.sessionSavedStates.clear();
     this.editingSessionQuestion = null;
     this.sessionEditGeneration += 1;
-    this.editedSessionQuestion = null;
-    this.changedGradedAnswers.clear();
     this.readingPosition = { key: "", scrollTop: 0, pageScrollTop: 0, conceptsOpen: false };
-    this.undoFeedback = "";
-    this.undoFeedbackEnterPending = false;
     this.stateRestored = true;
     const questions = this.plugin.index.registered;
     const { reviews } = this.plugin.store;
@@ -277,13 +271,8 @@ export class MiaStudyView extends ItemView {
     this.queueIndex = 0;
     this.sessionMode = mode;
     this.answerVisible = mode === "browse";
-    this.lastRated = null;
     this.sessionStartedAt = Date.now();
     this.resetAnswerClock();
-    this.sessionBaselines.clear();
-    this.sessionAttempts.clear(); this.recallDrafts.clear();
-    this.sessionGrades.clear();
-    this.sessionSkipped.clear();
     this.resultShown = false;
     this.saveStudyPosition();
     this.navigate("study");
@@ -332,15 +321,7 @@ export class MiaStudyView extends ItemView {
     if (sessionChanged) {
       this.focusedReview = false;
       this.blockedSelection = null;
-      // Workspace history can restore a different queue into the same view.
-      // Position-based baselines and undo belong only to their original session.
-      this.clearResultPopup();
-      this.lastRated = null;
-      this.sessionSavedStates.clear();
-      this.sessionBaselines.clear();
-      this.sessionAttempts.clear(); this.recallDrafts.clear();
-      this.sessionGrades.clear();
-      this.sessionSkipped.clear();
+      this.resetSessionState();
       this.sessionSeed = [...new Set(next.queue)];
       this.sessionStartedAt = Date.now();
       const saved = this.plugin.studyUi.resume;
@@ -371,6 +352,23 @@ export class MiaStudyView extends ItemView {
     this.sessionMode = next.sessionMode;
     this.render();
     if (this.route === "study") this.contentEl.focus({ preventScroll: true });
+  }
+
+  private resetSessionState(): void {
+    this.clearResultPopup();
+    this.lastRated = null;
+    this.sessionSavedStates.clear();
+    this.sessionBaselines.clear();
+    this.sessionAttempts.clear();
+    this.recallDrafts.clear();
+    this.sessionGrades.clear();
+    this.sessionSkipped.clear();
+    this.changedGradedAnswers.clear();
+    this.editedSessionQuestion = null;
+    if (this.undoFeedbackTimer !== null) window.clearTimeout(this.undoFeedbackTimer);
+    this.undoFeedbackTimer = null;
+    this.undoFeedback = "";
+    this.undoFeedbackEnterPending = false;
   }
 
   private clearResultPopup(): void {
@@ -553,8 +551,8 @@ export class MiaStudyView extends ItemView {
       if (!sameSession) {
         // 앱을 다시 켜도 집중 시험이면 첫 바퀴 동안 단기 재출제를 계속 미룬다.
         this.focusedReview = saved.sessionMode === "recall" && saved.focusedReview === true;
-        this.lastRated = null; this.sessionBaselines.clear(); this.sessionAttempts.clear(); this.recallDrafts.clear();
-        this.sessionGrades.clear(); this.sessionSkipped.clear(); this.sessionStartedAt = Date.now();
+        this.resetSessionState();
+        this.sessionStartedAt = Date.now();
         if (saved.sessionMode === "recall") this.restoreSessionSummary(saved.sessionSummary, queue);
         this.sessionSkipped = new Set(saved.skipped.filter(exists));
       }
@@ -910,8 +908,7 @@ export class MiaStudyView extends ItemView {
 
   private renderQuestionsRoute(root: HTMLElement): (() => void) | undefined {
     const editing = this.editingSessionQuestion;
-    const editTarget = editing ? { id: editing, focus: this.focusEditTarget, returnToStudy: () => this.returnFromQuestionEditor() } : null;
-    if (editTarget) this.focusEditTarget = false;
+    const editTarget = editing ? { id: editing, focus: false, returnToStudy: () => this.returnFromQuestionEditor() } : null;
     return renderQuestionsPage(this.pages, root, this.questionList, editTarget);
   }
 
@@ -1430,7 +1427,7 @@ export class MiaStudyView extends ItemView {
     if (id && !this.sessionAttempts.has(this.queueIndex)) this.sessionSkipped.add(id);
     this.resetAnswerClock();
     this.queueIndex += 1;
-    this.answerVisible = this.sessionMode === "browse";
+    this.answerVisible = this.sessionMode === "browse" || this.sessionAttempts.has(this.queueIndex);
     this.refreshLearningQueue();
     this.app.workspace.requestSaveLayout();
     this.saveStudyPosition();

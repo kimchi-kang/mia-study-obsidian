@@ -7,7 +7,7 @@ import {
   type InterviewKeyAction, type InterviewLinkMeta, type InterviewLinkMode, type InterviewPhase,
   type InterviewQuestion, type InterviewQueueItem, type InterviewScope,
 } from "../core/interview-queue";
-import { readKeywordMeaning } from "../core/keyword-note";
+import { readKeywordDisplayMeaning } from "../core/keyword-note";
 import { keywordLinkPath } from "../core/keyword-path";
 import type { QuestionRecommendation } from "../core/recommendation-engine";
 import { withoutSourceAttribution } from "../core/source-attribution";
@@ -1553,9 +1553,7 @@ export function openInterviewSetup(ctx: StudyPageContext, entry: InterviewEntry,
         return { title: label, filePath: file.path, markdown: null, warning: "이 링크는 노트가 아닌 파일을 가리킵니다." };
       }
       const markdown = await app.vault.cachedRead(file);
-      const meaning = /^ {0,3}##\s+의미\s*$/m.test(markdown)
-        ? readKeywordMeaning(markdown)
-        : markdown.replace(/^\uFEFF?\s*# [^\n]*\n?/, "").trim();
+      const meaning = readKeywordDisplayMeaning(markdown);
       return { title: label, filePath: file.path, markdown: meaning || null };
     }
 

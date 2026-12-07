@@ -1,7 +1,7 @@
-import { Component, MarkdownRenderer, Modal, Notice, TFile, TFolder } from "obsidian";
-import { keywordLinkPath, keywordNotePath } from "../core/keyword-path";
-import { createKeywordNote, readKeywordMeaning } from "../core/keyword-note";
-import { assertPortablePath, ensureFolder } from "../services/vault-files";
+import { Component, MarkdownRenderer, Modal, Notice } from "obsidian";
+import { keywordLinkPath } from "../core/keyword-path";
+import { readKeywordDisplayMeaning } from "../core/keyword-note";
+import { createKeywordNoteFile } from "../services/keyword-operations";
 import { errorMessage } from "./error-message";
 
 /** Shows only the keyword and its meaning; the note's link list and other sections stay in the note. */
@@ -36,8 +36,7 @@ export class KeywordMeaningModal extends Modal {
       try {
         const markdown = await this.app.vault.cachedRead(file);
         if (revision !== this.renderRevision) return;
-        // MIA notes keep the meaning under "## 의미"; a hand-written note without it shows its body without the title.
-        const meaning = /^ {0,3}##\s+의미\s*$/m.test(markdown) ? readKeywordMeaning(markdown) : markdown.replace(/^\uFEFF?\s*# [^\n]*\n?/, "").trim();
+        const meaning = readKeywordDisplayMeaning(markdown);
         const section = this.contentEl.createDiv({ cls: "mia-keyword-meaning" });
         section.createDiv({ text: "의미", cls: "mia-card-label" });
         if (meaning) {
@@ -69,13 +68,7 @@ export class KeywordMeaningModal extends Modal {
     create.addEventListener("click", async () => {
       create.disabled = true;
       try {
-        const path = keywordNotePath(this.target, this.label, this.keywordFolder);
-        assertPortablePath(this.app, path);
-        const folder = path.split("/").slice(0, -1).join("/");
-        if (folder) await ensureFolder(this.app, folder);
-        const existing = this.app.vault.getAbstractFileByPath(path);
-        if (existing instanceof TFolder) throw new Error("키워드 노트 경로가 폴더와 겹칩니다.");
-        const fileToOpen = existing instanceof TFile ? existing : await this.app.vault.create(path, createKeywordNote(this.label, ""));
+        const fileToOpen = await createKeywordNoteFile(this.app, this.target, this.label, this.keywordFolder);
         await this.app.workspace.getLeaf("tab").openFile(fileToOpen);
         new Notice("키워드 의미 노트를 만들었습니다.");
         this.close();

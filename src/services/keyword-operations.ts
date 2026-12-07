@@ -1,4 +1,4 @@
-import { Notice, TFile, TFolder, normalizePath } from "obsidian";
+import { Notice, TFile, TFolder, normalizePath, type App } from "obsidian";
 import {
   assertMergeableKeywordNote,
   createKeywordNote,
@@ -17,6 +17,17 @@ import { isManagedSubjectNote } from "../core/subject-note";
 import { applyFileChanges, type FileChange } from "./file-change-batch";
 import type { MiaHost } from "./mia-host";
 import { assertPortablePath, ensureFolder, trashFileVerified } from "./vault-files";
+
+export async function createKeywordNoteFile(app: App, target: string, label: string, keywordFolder: string): Promise<TFile> {
+  const path = keywordNotePath(target, label, keywordFolder);
+  assertPortablePath(app, path);
+  const folder = path.split("/").slice(0, -1).join("/");
+  if (folder) await ensureFolder(app, folder);
+  const existing = app.vault.getAbstractFileByPath(path);
+  if (existing instanceof TFolder) throw new Error("키워드 노트 경로가 폴더와 겹칩니다.");
+  if (existing instanceof TFile) return existing;
+  return app.vault.create(path, createKeywordNote(label, ""));
+}
 
 export interface KeywordNoteEntry {
   name: string;
