@@ -32,7 +32,7 @@ import { renderQuestionHeading } from "./question-row";
 import { activeTabIndex, animateProgressFill, bindDetailsReveal, fadeInRouteContent, NavGlideScheduler, routeDirection, staggerRouteItems, studyCardDirection } from "./nav-glide";
 import { requestPluginUpdate } from "./plugin-update";
 import type { StudyPageContext } from "./study-page-context";
-import { openInterviewSetup } from "./interview-overlay";
+import { openInterviewSetup } from "./interview-setup-modal";
 import { keywordCoverage, type KeywordCoverageItem } from "../core/recall-coverage";
 import { foundationQuestions } from "../core/question-ladder";
 

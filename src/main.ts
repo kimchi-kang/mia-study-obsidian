@@ -10,13 +10,13 @@ import { QuestionPreviewModal } from "./ui/question-preview-modal";
 import { errorMessage, reportUiFailure } from "./ui/error-message";
 import { openEditorWithNotice } from "./ui/editor-notice";
 import { MAX_FOLLOW_UPS, planFollowUpChanges } from "./core/follow-up";
-import { rebaseMarkdownLinks } from "./core/markdown-links";
 import type { ManagedQuestionDraft } from "./core/managed-question";
 import { MiaSettings, QuestionRecord, QuestionReviewState } from "./core/models";
 import { QuestionMetadataInput, assertQuestionUnchanged } from "./core/question-writer";
 import { MiaDataStore } from "./services/data-store";
 import { FollowUpLinks } from "./services/follow-up-links";
 import { KeywordOperations, type KeywordNoteEntry } from "./services/keyword-operations";
+import { createManagedQuestionEditorSaver } from "./services/managed-question-editor-saver";
 import type { MiaHost } from "./services/mia-host";
 import { QuestionOperations } from "./services/question-operations";
 import { SubjectNotes } from "./services/subject-notes";
@@ -494,12 +494,17 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
           queueMicrotask(() => { void openEditorWithNotice("문제 연결", () => this.openFollowUpEditor(current)); });
         };
       }
-      let editorPath = question?.filePath;
-      const pendingSubjectNotes = new Map<string, string>();
-      const persistedQuestion = (persisted: QuestionRecord) => {
-        question = persisted;
-        editorPath ??= persisted.filePath;
-      };
+      const saver = createManagedQuestionEditorSaver(question, {
+        update: (q, d, p) => this.updateManagedQuestion(q, d, p),
+        create: (d, p) => this.createManagedQuestion(d, p),
+        containsQuestion: (q) => this.subjectNotes.containsQuestion(q),
+        getFile: (path) => {
+          const file = this.app.vault.getAbstractFileByPath(path);
+          return file instanceof TFile ? file : null;
+        },
+        refreshFile: (file) => this.index.refreshFile(file),
+        syncSubjectNote: async (subject) => this.syncSubjectNote(subject, await this.subjectQuestions(subject)),
+      });
       return new ManagedQuestionModal(
         this.app,
         subjects,
@@ -507,40 +512,13 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
         question,
         meanings,
         async (draft) => {
-          // A move may commit before derived-note refresh fails. The still-open
-          // editor's relative links remain authored against its original bank.
-          const input = question && editorPath && editorPath !== question.filePath ? {
-            ...draft,
-            questionMarkdown: rebaseMarkdownLinks(draft.questionMarkdown, editorPath, question.filePath),
-            answerMarkdown: rebaseMarkdownLinks(draft.answerMarkdown, editorPath, question.filePath),
-          } : draft;
-          // Clear any stale source-index entry before resolving incoming links.
-          for (const path of pendingSubjectNotes.values()) {
-            const file = this.app.vault.getAbstractFileByPath(path);
-            if (!(file instanceof TFile)) throw new Error("이동 전 문제 파일을 찾지 못했습니다. 갱신을 다시 시도하세요.");
-            await this.index.refreshFile(file);
-          }
-          const previousQuestion = question;
-          try {
-            if (question) await this.updateManagedQuestion(question, input, persistedQuestion);
-            else await this.createManagedQuestion(input, persistedQuestion);
-          } catch (error) {
-            if (previousQuestion && question?.subject !== previousQuestion.subject && this.subjectNotes.containsQuestion(previousQuestion)) {
-              pendingSubjectNotes.set(previousQuestion.subject, previousQuestion.filePath);
-            }
-            throw error;
-          }
-          for (const subject of pendingSubjectNotes.keys()) {
-            // Every question file in the folder belongs in the note, not just the bank.
-            await this.syncSubjectNote(subject, await this.subjectQuestions(subject));
-            pendingSubjectNotes.delete(subject);
-          }
+          await saver.save(draft);
           onSaved?.();
         },
         this.index.registered,
         onClosed,
         (keyword, subject) => this.keywords.loadReferenceMeaning(
-          keyword.target, editorPath ?? `${this.managedRoot}/${subject}/문제은행.md`, keyword.label,
+          keyword.target, saver.editorPath ?? `${this.managedRoot}/${subject}/문제은행.md`, keyword.label,
         ),
         onEditConnections,
         this.keywordNotesForSuggestions(),

@@ -2,7 +2,7 @@ import type { App, Component } from "obsidian";
 import type MiaStudyPlugin from "../main";
 import type { MiaRoute, MiaSessionMode } from "../core/navigation";
 import type { ReviewFilter } from "../core/question-query";
-import type { InterviewEntry } from "./interview-overlay";
+import type { InterviewEntry } from "./interview-setup-modal";
 
 /**
  * What the read-only pages (dashboard, progress, questions,
