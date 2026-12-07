@@ -35,6 +35,7 @@ import type { StudyPageContext } from "./study-page-context";
 import { openInterviewSetup } from "./interview-setup-modal";
 import { keywordCoverage, type KeywordCoverageItem } from "../core/recall-coverage";
 import { foundationQuestions } from "../core/question-ladder";
+import { StudySessionState, type LastRatedSnapshot } from "../core/study-session-state";
 
 export const MIA_VIEW_TYPE = "mia-study-view";
 
@@ -61,39 +62,55 @@ interface BlockedSelection {
  * resume, reading position); the read-only pages render from their own modules.
  */
 export class MiaStudyView extends ItemView {
+  private readonly session = new StudySessionState();
+
+  private get queue(): string[] { return this.session.queue; }
+  private set queue(value: string[]) { this.session.queue = value; }
+  private get queueIndex(): number { return this.session.queueIndex; }
+  private set queueIndex(value: number) { this.session.queueIndex = value; }
+  private get sessionMode(): MiaSessionMode { return this.session.sessionMode; }
+  private set sessionMode(value: MiaSessionMode) { this.session.sessionMode = value; }
+  private get focusedReview(): boolean { return this.session.focusedReview; }
+  private set focusedReview(value: boolean) { this.session.focusedReview = value; }
+  private get sessionSeed(): string[] { return this.session.sessionSeed; }
+  private set sessionSeed(value: string[]) { this.session.sessionSeed = value; }
+  private get sessionStartedAt(): number { return this.session.sessionStartedAt; }
+  private set sessionStartedAt(value: number) { this.session.sessionStartedAt = value; }
+  private get sessionBaselines(): Map<number, QuestionReviewState | undefined> { return this.session.sessionBaselines; }
+  private set sessionBaselines(value: Map<number, QuestionReviewState | undefined>) { this.session.sessionBaselines = value; }
+  private get sessionAttempts(): Map<number, { id: string; grade: StudyGrade }> { return this.session.sessionAttempts; }
+  private set sessionAttempts(value: Map<number, { id: string; grade: StudyGrade }>) { this.session.sessionAttempts = value; }
+  private get sessionGrades(): Map<string, StudyGrade> { return this.session.sessionGrades; }
+  private set sessionGrades(value: Map<string, StudyGrade>) { this.session.sessionGrades = value; }
+  private get sessionSkipped(): Set<string> { return this.session.sessionSkipped; }
+  private set sessionSkipped(value: Set<string>) { this.session.sessionSkipped = value; }
+  private get sessionSavedStates(): Map<string, QuestionReviewState> { return this.session.sessionSavedStates; }
+  private set sessionSavedStates(value: Map<string, QuestionReviewState>) { this.session.sessionSavedStates = value; }
+  private get recallDrafts(): Map<string, string> { return this.session.recallDrafts; }
+  private get changedGradedAnswers(): Set<string> { return this.session.changedGradedAnswers; }
+  private get editedSessionQuestion(): string | null { return this.session.editedSessionQuestion; }
+  private set editedSessionQuestion(value: string | null) { this.session.editedSessionQuestion = value; }
+  private get lastRated(): LastRatedSnapshot | null { return this.session.lastRated; }
+  private set lastRated(value: LastRatedSnapshot | null) { this.session.lastRated = value; }
+
   private route: MiaRoute = "dashboard";
   private editingSessionQuestion: string | null = null;
   private sessionEditGeneration = 0;
-  private editedSessionQuestion: string | null = null;
-  private readonly changedGradedAnswers = new Set<string>();
-  private queue: string[] = [];
-  private queueIndex = 0;
   private lastStudyCard: { index: number; id: string; ratio: number } | null = null;
   private answerVisible = false;
-  /** 백지 인출 초안. 카드 위치별로 메모리에만 두고 파일·설정에는 저장하지 않는다. */
-  private readonly recallDrafts = new Map<string, string>();
   private recallDraftOpen = false;
   /** 정답 보기를 막 누른 직후 한 번만 펼침 동작을 보여 준다. */
   private answerRevealPending = false;
   private readonly navGlide = new NavGlideScheduler();
   private answerEnter = false;
-  private sessionMode: MiaSessionMode = "recall";
-  private focusedReview = false;
   private blockedSelection: BlockedSelection | null = null;
   private get readOnlyBrowse(): boolean { return this.sessionMode === "browse"; }
-  private lastRated: { id: string; queueIndex: number; queueBefore: string[]; savedState: QuestionReviewState } | null = null;
   private isMutatingReview = false;
   private readonly questionList = new QuestionListState();
   private readonly pages: StudyPageContext = this.createPageContext();
-  private sessionSeed: string[] = [];
   private sessionOrigin: MiaRoute = "dashboard";
-  private sessionStartedAt = Date.now();
-  private sessionBaselines = new Map<number, QuestionReviewState | undefined>();
   private stateRestored = false;
   private savingReviewCheckpoint: ReviewCheckpoint | undefined;
-  private sessionAttempts = new Map<number, { id: string; grade: StudyGrade }>();
-  private sessionGrades = new Map<string, StudyGrade>();
-  private sessionSkipped = new Set<string>();
   private autoAdvance: StudyAutoAdvance | null = null;
   private answerTickGeneration = 0;
   private answerClock: AnswerClock | null = null;
@@ -116,7 +133,6 @@ export class MiaStudyView extends ItemView {
   private readingPosition = { key: "", scrollTop: 0, pageScrollTop: 0, conceptsOpen: false };
   private readingRenders: Promise<void>[] = [];
   private readingRestorePending = false;
-  private sessionSavedStates = new Map<string, QuestionReviewState>();
   private readingTimer: number | null = null;
   private undoFeedbackTimer: number | null = null;
   private undoFeedback = "";
@@ -356,15 +372,7 @@ export class MiaStudyView extends ItemView {
 
   private resetSessionState(): void {
     this.clearResultPopup();
-    this.lastRated = null;
-    this.sessionSavedStates.clear();
-    this.sessionBaselines.clear();
-    this.sessionAttempts.clear();
-    this.recallDrafts.clear();
-    this.sessionGrades.clear();
-    this.sessionSkipped.clear();
-    this.changedGradedAnswers.clear();
-    this.editedSessionQuestion = null;
+    this.session.reset();
     if (this.undoFeedbackTimer !== null) window.clearTimeout(this.undoFeedbackTimer);
     this.undoFeedbackTimer = null;
     this.undoFeedback = "";
@@ -1145,20 +1153,12 @@ export class MiaStudyView extends ItemView {
             }, question);
           });
           const included = this.queue.includes(registered.id);
-          const reviewingHistory = [...this.sessionAttempts.keys()].some((index) => index > this.queueIndex);
+          const reviewingHistory = this.session.reviewingHistory();
           const add = row.createEl("button", { text: included ? "이미 학습에 포함됨" : reviewingHistory ? "학습 끝에 추가" : "다음 순서에 추가" });
           add.disabled = included;
           add.addEventListener("click", () => {
             if (this.reviewSavePending() || this.queue.includes(registered.id)) return;
-            const insertionIndex = reviewingHistory ? this.queue.length : this.queueIndex + 1;
-            this.queue.splice(insertionIndex, 0, registered.id);
-            if (this.lastRated) {
-              // Undo restores the rating, while an explicitly added question stays in its chosen order.
-              const snapshot = this.lastRated.queueBefore;
-              const nextAnchor = this.queue.slice(insertionIndex + 1).find((id) => snapshot.includes(id));
-              snapshot.splice(nextAnchor === undefined ? snapshot.length : snapshot.indexOf(nextAnchor), 0, registered.id);
-            }
-            this.sessionSeed = [...new Set([...this.sessionSeed, registered.id])];
+            if (!this.session.insertQuestions([registered.id], reviewingHistory).length) return;
             this.app.workspace.requestSaveLayout();
             this.saveStudyPosition();
             new Notice(reviewingHistory ? "추천 문제를 현재 학습의 마지막 순서에 추가했습니다." : "추천 문제를 현재 학습의 다음 순서에 추가했습니다.");
@@ -1330,26 +1330,15 @@ export class MiaStudyView extends ItemView {
   /** 추천 문제의 `다음 순서에 추가`와 같은 규칙으로 여러 문제를 차례대로 끼워 넣는다. */
   private insertFoundationQuestions(ids: string[]): void {
     if (this.reviewSavePending()) return;
-    const fresh = [...new Set(ids)].filter(id => !this.queue.includes(id) && this.plugin.index.questionById(id));
-    if (!fresh.length) return;
-    const reviewingHistory = [...this.sessionAttempts.keys()].some((index) => index > this.queueIndex);
-    let insertionIndex = reviewingHistory ? this.queue.length : this.queueIndex + 1;
-    for (const id of fresh) {
-      this.queue.splice(insertionIndex, 0, id);
-      if (this.lastRated) {
-        // 취소하면 평가는 되돌아가도 직접 넣은 문제는 고른 순서에 남는다.
-        const snapshot = this.lastRated.queueBefore;
-        const nextAnchor = this.queue.slice(insertionIndex + 1).find((queued) => snapshot.includes(queued));
-        snapshot.splice(nextAnchor === undefined ? snapshot.length : snapshot.indexOf(nextAnchor), 0, id);
-      }
-      insertionIndex += 1;
-    }
-    this.sessionSeed = [...new Set([...this.sessionSeed, ...fresh])];
+    const existing = ids.filter(id => this.plugin.index.questionById(id));
+    const reviewingHistory = this.session.reviewingHistory();
+    const inserted = this.session.insertQuestions(existing, reviewingHistory);
+    if (!inserted.length) return;
     this.app.workspace.requestSaveLayout();
     this.saveStudyPosition();
     new Notice(reviewingHistory
-      ? `기초 문제 ${fresh.length}개를 현재 학습의 마지막 순서에 추가했습니다.`
-      : `기초 문제 ${fresh.length}개를 다음 순서에 추가했습니다.`);
+      ? `기초 문제 ${inserted.length}개를 현재 학습의 마지막 순서에 추가했습니다.`
+      : `기초 문제 ${inserted.length}개를 다음 순서에 추가했습니다.`);
     this.render();
   }
 
@@ -1427,7 +1416,7 @@ export class MiaStudyView extends ItemView {
     if (id && !this.sessionAttempts.has(this.queueIndex)) this.sessionSkipped.add(id);
     this.resetAnswerClock();
     this.queueIndex += 1;
-    this.answerVisible = this.sessionMode === "browse" || this.sessionAttempts.has(this.queueIndex);
+    this.answerVisible = this.session.answerVisibleAt(this.queueIndex);
     this.refreshLearningQueue();
     this.app.workspace.requestSaveLayout();
     this.saveStudyPosition();
@@ -1591,7 +1580,7 @@ export class MiaStudyView extends ItemView {
     this.resetAnswerClock();
     const forward = index > this.queueIndex;
     this.queueIndex = Math.max(0, Math.min(index, this.queue.length));
-    this.answerVisible = this.sessionMode === "browse" || this.sessionAttempts.has(this.queueIndex);
+    this.answerVisible = this.session.answerVisibleAt(this.queueIndex);
     if (forward) this.refreshLearningQueue();
     this.app.workspace.requestSaveLayout();
     this.saveStudyPosition();
