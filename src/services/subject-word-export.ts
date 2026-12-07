@@ -3,7 +3,7 @@ import type { App } from "obsidian";
 import { parseSubjectExportOptions, prepareSubjectExport, type SubjectExportFormat, type SubjectExportOptions } from "../core/export-priority";
 import type { FsrsService } from "../core/fsrs-service";
 import type { ExportImage, ExportImageReader, SubjectExportResult } from "../core/subject-export";
-import { isExternalExportImage } from "../core/subject-export-html";
+import { isExternalExportImage } from "../core/export-image-target";
 import { downloadsDirectory, openExportFile, printHtmlToPdf, revealExportFile, writeExportFile, type ExportReceipt } from "./export-file";
 import type { MiaHost } from "./mia-host";
 import { ensureFolder } from "./vault-files";
