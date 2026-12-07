@@ -77,15 +77,12 @@ export class MiaStudyView extends ItemView {
   private get sessionStartedAt(): number { return this.session.sessionStartedAt; }
   private set sessionStartedAt(value: number) { this.session.sessionStartedAt = value; }
   private get sessionBaselines(): Map<number, QuestionReviewState | undefined> { return this.session.sessionBaselines; }
-  private set sessionBaselines(value: Map<number, QuestionReviewState | undefined>) { this.session.sessionBaselines = value; }
   private get sessionAttempts(): Map<number, { id: string; grade: StudyGrade }> { return this.session.sessionAttempts; }
-  private set sessionAttempts(value: Map<number, { id: string; grade: StudyGrade }>) { this.session.sessionAttempts = value; }
   private get sessionGrades(): Map<string, StudyGrade> { return this.session.sessionGrades; }
   private set sessionGrades(value: Map<string, StudyGrade>) { this.session.sessionGrades = value; }
   private get sessionSkipped(): Set<string> { return this.session.sessionSkipped; }
   private set sessionSkipped(value: Set<string>) { this.session.sessionSkipped = value; }
   private get sessionSavedStates(): Map<string, QuestionReviewState> { return this.session.sessionSavedStates; }
-  private set sessionSavedStates(value: Map<string, QuestionReviewState>) { this.session.sessionSavedStates = value; }
   private get recallDrafts(): Map<string, string> { return this.session.recallDrafts; }
   private get changedGradedAnswers(): Set<string> { return this.session.changedGradedAnswers; }
   private get editedSessionQuestion(): string | null { return this.session.editedSessionQuestion; }
@@ -181,12 +178,7 @@ export class MiaStudyView extends ItemView {
       this.plugin.index.subscribe(() => this.renderAfterDataChange()),
       this.plugin.store.subscribe(() => {
         if (!this.isMutatingReview) {
-          for (const [id, saved] of this.sessionSavedStates) {
-            if (JSON.stringify(saved) === JSON.stringify(this.plugin.store.getReview(id))) continue;
-            for (const [index, attempt] of this.sessionAttempts) if (attempt.id === id) { this.sessionAttempts.delete(index); this.sessionBaselines.delete(index); }
-            this.sessionSavedStates.delete(id); this.sessionGrades.delete(id);
-          }
-          if (this.lastRated && JSON.stringify(this.plugin.store.getReview(this.lastRated.id)) !== JSON.stringify(this.lastRated.savedState)) this.lastRated = null;
+          this.session.forgetChangedReviews(id => this.plugin.store.getReview(id));
           this.renderAfterDataChange();
         }
       }),
@@ -1467,9 +1459,7 @@ export class MiaStudyView extends ItemView {
     const expected = this.sessionSavedStates.has(question.id)
       ? this.sessionSavedStates.get(question.id)
       : this.plugin.store.getReview(question.id);
-    const baseline = this.sessionBaselines.has(this.queueIndex)
-      ? this.sessionBaselines.get(this.queueIndex)
-      : this.plugin.store.getReview(question.id);
+    const baseline = this.session.ratingBaseline(renderedIndex, this.plugin.store.getReview(question.id));
     const hasLaterAttempt = [...this.sessionAttempts].some(([index, attempt]) => index > this.queueIndex && attempt.id === question.id);
     const scheduler = this.plugin.fsrs;
     const previewAt = new Date();
@@ -1515,15 +1505,8 @@ export class MiaStudyView extends ItemView {
           if (!isLeech(expected) && isLeech(state)) {
             new Notice(`자주 틀리는 문제입니다(${LEECH_LAPSES}번 잊음). 문제를 나누거나 정답을 고쳐 보세요.`);
           }
-          if (!this.sessionBaselines.has(ratedIndex)) this.sessionBaselines.set(ratedIndex, baseline);
-          this.sessionSavedStates.set(question.id, state);
-          this.changedGradedAnswers.delete(question.id);
-          this.sessionGrades.set(question.id, preview.grade);
-          this.sessionAttempts.set(ratedIndex, { id: question.id, grade: preview.grade });
-          this.sessionSkipped.delete(question.id);
-          this.lastRated = { id: question.id, queueIndex: ratedIndex, queueBefore, savedState: state };
+          this.session.recordRating({ index: ratedIndex, id: question.id, grade: preview.grade, baseline, state, queueBefore });
           this.showUndoFeedback(GRADE_LABELS[preview.grade]);
-          this.queueIndex = ratedIndex + 1;
           this.answerVisible = this.sessionMode === "browse";
           this.endReviewSave();
           this.refreshLearningQueue();
@@ -1545,27 +1528,18 @@ export class MiaStudyView extends ItemView {
 
   private async undoLastRating(): Promise<void> {
     if (this.readOnlyBrowse) return;
-    const lastRated = this.lastRated;
-    if (!lastRated || this.isMutatingReview || this.closed) return;
+    const target = this.session.undoTarget();
+    if (!target || this.isMutatingReview || this.closed) return;
+    const { snapshot, baseline } = target;
     const expectedResume = JSON.stringify(this.plugin.studyUi.resume);
     const expectedResumeRevision = this.plugin.studyUi.resumeRevision;
     this.beginReviewSave("평가 취소 중…");
     this.clearResultPopup();
     try {
-      const baseline = this.sessionBaselines.get(lastRated.queueIndex);
-      if (baseline) await this.plugin.store.setReview(lastRated.id, baseline, { state: lastRated.savedState });
-      else await this.plugin.store.removeReview(lastRated.id, { state: lastRated.savedState });
-      if (baseline) this.sessionSavedStates.set(lastRated.id, baseline); else this.sessionSavedStates.delete(lastRated.id);
-      this.sessionBaselines.delete(lastRated.queueIndex);
-      this.sessionAttempts.delete(lastRated.queueIndex);
-      this.sessionGrades.delete(lastRated.id);
-      const prior = [...this.sessionAttempts].sort(([left], [right]) => left - right).filter(([, attempt]) => attempt.id === lastRated.id).at(-1)?.[1];
-      if (prior) this.sessionGrades.set(lastRated.id, prior.grade);
-      this.sessionSkipped.delete(lastRated.id);
-      this.queueIndex = lastRated.queueIndex;
-      this.queue = lastRated.queueBefore;
+      if (baseline) await this.plugin.store.setReview(snapshot.id, baseline, { state: snapshot.savedState });
+      else await this.plugin.store.removeReview(snapshot.id, { state: snapshot.savedState });
+      this.session.applyUndo(snapshot);
       this.answerVisible = true;
-      this.lastRated = null;
       this.undoFeedback = "";
       this.undoFeedbackEnterPending = false;
       this.resultShown = false;

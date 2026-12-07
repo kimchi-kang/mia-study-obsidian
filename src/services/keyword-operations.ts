@@ -1,4 +1,4 @@
-import { Notice, TFile, TFolder, normalizePath, type App } from "obsidian";
+import { TFile, TFolder, normalizePath, type App } from "obsidian";
 import {
   assertMergeableKeywordNote,
   createKeywordNote,
@@ -152,7 +152,7 @@ export class KeywordOperations {
   }
 
   /** `target` is the link a question already uses; a folder in it decides where the new note goes. */
-  async saveMeaning(name: string, meaning: string, notify = true, target = name): Promise<void> {
+  async saveMeaning(name: string, meaning: string, target = name): Promise<string> {
     const { app } = this.host;
     const safeName = validateKeywordName(name);
     validateKeywordMeaning(meaning);
@@ -167,16 +167,15 @@ export class KeywordOperations {
     } else {
       await app.vault.create(path, createKeywordNote(safeName, meaning));
     }
-    if (notify) new Notice(`${safeName} 키워드를 저장했습니다.`);
+    return `${safeName} 키워드를 저장했습니다.`;
   }
 
   /** Creates, edits, renames, or merges into an existing keyword, updating every question that references it. */
-  async save(current: KeywordNoteEntry | null, value: string, meaning: string): Promise<void> {
+  async save(current: KeywordNoteEntry | null, value: string, meaning: string): Promise<string> {
     const { app } = this.host;
     const name = validateKeywordName(value);
     if (!current || (!current.filePath && current.name === name)) {
-      await this.saveMeaning(name, meaning, true, current?.target ?? name);
-      return;
+      return this.saveMeaning(name, meaning, current?.target ?? name);
     }
     const sourcePath = current.filePath;
     const source = sourcePath ? app.vault.getAbstractFileByPath(sourcePath) : null;
@@ -184,8 +183,7 @@ export class KeywordOperations {
     if (source instanceof TFile && current.name === name) {
       validateKeywordMeaning(meaning);
       await app.vault.process(source, content => updateExistingKeywordMeaning(source.path, content, name, meaning));
-      new Notice(`${name} 키워드를 저장했습니다.`);
-      return;
+      return `${name} 키워드를 저장했습니다.`;
     }
     const nextPath = keywordNotePath(name, name, this.host.store.settings.keywordFolder);
     assertPortablePath(app, nextPath);
@@ -195,8 +193,7 @@ export class KeywordOperations {
     if (source instanceof TFile && destination === source) {
       validateKeywordMeaning(meaning);
       await app.vault.process(source, content => updateExistingKeywordMeaning(source.path, content, name, meaning));
-      new Notice(`${name} 키워드를 저장했습니다.`);
-      return;
+      return `${name} 키워드를 저장했습니다.`;
     }
     const nextTarget = nextPath.replace(/\.md$/i, "");
     // Only a merge removes the source note. A rename keeps it, and Obsidian has
@@ -223,8 +220,7 @@ export class KeywordOperations {
         });
       }
       await this.host.index.rebuild();
-      new Notice(`${current.name} 키워드를 ${name}(으)로 변경했습니다.`);
-      return;
+      return `${current.name} 키워드를 ${name}(으)로 변경했습니다.`;
     }
     const sourceContent = await app.vault.read(source);
     assertKeywordNoteEditable(source.path, sourceContent, destination instanceof TFile ? "키워드 병합" : "키워드 이름 변경");
@@ -262,10 +258,10 @@ export class KeywordOperations {
       }
     }
     await this.host.index.rebuild();
-    new Notice(`${current.name} 키워드를 ${name}(으)로 변경했습니다.`);
+    return `${current.name} 키워드를 ${name}(으)로 변경했습니다.`;
   }
 
-  async delete(entry: KeywordNoteEntry): Promise<void> {
+  async delete(entry: KeywordNoteEntry): Promise<string> {
     const { app } = this.host;
     const file = entry.filePath ? app.vault.getAbstractFileByPath(entry.filePath) : null;
     if (entry.filePath && !(file instanceof TFile)) throw new Error("삭제할 키워드 노트를 찾지 못했습니다.");
@@ -276,7 +272,7 @@ export class KeywordOperations {
       await trashFileVerified(app, file);
     } : undefined);
     await this.host.index.rebuild();
-    new Notice(`${entry.name} 키워드를 삭제하고 연결된 문제를 갱신했습니다.`);
+    return `${entry.name} 키워드를 삭제하고 연결된 문제를 갱신했습니다.`;
   }
 
   /** Questions linking to the targets. `removed` are notes about to be trashed; see `linkMatcher`. */

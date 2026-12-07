@@ -51,6 +51,71 @@ export class StudySessionState {
     return this.sessionMode === "browse" || this.sessionAttempts.has(index);
   }
 
+  ratingBaseline(index: number, stored: QuestionReviewState | undefined): QuestionReviewState | undefined {
+    return this.sessionBaselines.has(index) ? this.sessionBaselines.get(index) : stored;
+  }
+
+  recordRating(input: {
+    index: number;
+    id: string;
+    grade: StudyGrade;
+    baseline: QuestionReviewState | undefined;
+    state: QuestionReviewState;
+    queueBefore: string[];
+  }): void {
+    const { index, id, grade, baseline, state, queueBefore } = input;
+    if (!this.sessionBaselines.has(index)) this.sessionBaselines.set(index, baseline);
+    this.sessionSavedStates.set(id, state);
+    this.changedGradedAnswers.delete(id);
+    this.sessionGrades.set(id, grade);
+    this.sessionAttempts.set(index, { id, grade });
+    this.sessionSkipped.delete(id);
+    this.lastRated = { id, queueIndex: index, queueBefore, savedState: state };
+    this.queueIndex = index + 1;
+  }
+
+  undoTarget(): { snapshot: LastRatedSnapshot; baseline: QuestionReviewState | undefined } | null {
+    const snapshot = this.lastRated;
+    return snapshot ? { snapshot, baseline: this.sessionBaselines.get(snapshot.queueIndex) } : null;
+  }
+
+  applyUndo(snapshot: LastRatedSnapshot): void {
+    const { id, queueIndex, queueBefore } = snapshot;
+    const baseline = this.sessionBaselines.get(queueIndex);
+    if (baseline) this.sessionSavedStates.set(id, baseline);
+    else this.sessionSavedStates.delete(id);
+
+    this.sessionBaselines.delete(queueIndex);
+    this.sessionAttempts.delete(queueIndex);
+    this.sessionGrades.delete(id);
+    let latestIndex = -Infinity;
+    for (const [index, attempt] of this.sessionAttempts) {
+      if (attempt.id !== id || index <= latestIndex) continue;
+      latestIndex = index;
+      this.sessionGrades.set(id, attempt.grade);
+    }
+    this.sessionSkipped.delete(id);
+    this.queueIndex = queueIndex;
+    this.queue = queueBefore;
+    this.lastRated = null;
+  }
+
+  forgetChangedReviews(current: (id: string) => QuestionReviewState | undefined): void {
+    for (const [id, saved] of this.sessionSavedStates) {
+      if (JSON.stringify(saved) === JSON.stringify(current(id))) continue;
+      for (const [index, attempt] of this.sessionAttempts) {
+        if (attempt.id !== id) continue;
+        this.sessionAttempts.delete(index);
+        this.sessionBaselines.delete(index);
+      }
+      this.sessionSavedStates.delete(id);
+      this.sessionGrades.delete(id);
+    }
+    if (this.lastRated && JSON.stringify(current(this.lastRated.id)) !== JSON.stringify(this.lastRated.savedState)) {
+      this.lastRated = null;
+    }
+  }
+
   insertQuestions(ids: readonly string[], atEnd: boolean = this.reviewingHistory()): string[] {
     const fresh = [...new Set(ids)].filter(id => !this.queue.includes(id));
     if (!fresh.length) return fresh;

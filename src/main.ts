@@ -690,26 +690,52 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     return format === "pdf" ? exportSubjectPdf(this, subject, options) : exportSubjectWord(this, subject, options);
   }
   private readExportImage(target: string, source: string): Promise<ExportImage | null> { return readExportImage(this.app, target, source); }
-  private writeMetadata(question: QuestionRecord, metadata: QuestionMetadataInput): Promise<void> { return this.questions.writeMetadata(question, metadata); }
-  private createSubject(value: string): Promise<void> { return this.subjects.create(value); }
-  private renameSubject(current: string, value: string): Promise<void> { return this.subjects.rename(current, value); }
-  private deleteSubject(subject: string): Promise<void> { return this.subjects.delete(subject); }
-  private createManagedQuestion(draft: ManagedQuestionDraft, onPersisted?: (question: QuestionRecord) => void): Promise<void> {
-    return this.questions.create(draft, onPersisted);
+  private async writeMetadata(question: QuestionRecord, metadata: QuestionMetadataInput): Promise<void> {
+    const message = await this.questions.writeMetadata(question, metadata);
+    if (message) new Notice(message);
   }
-  private updateManagedQuestion(question: QuestionRecord, draft: ManagedQuestionDraft, onPersisted?: (question: QuestionRecord) => void): Promise<void> {
-    return this.questions.update(question, draft, onPersisted);
+  private async createSubject(value: string): Promise<void> {
+    const message = await this.subjects.create(value);
+    if (message) new Notice(message);
+  }
+  private async renameSubject(current: string, value: string): Promise<void> {
+    const message = await this.subjects.rename(current, value);
+    if (message) new Notice(message);
+  }
+  private async deleteSubject(subject: string): Promise<void> {
+    const message = await this.subjects.delete(subject);
+    if (message) new Notice(message);
+  }
+  private async createManagedQuestion(draft: ManagedQuestionDraft, onPersisted?: (question: QuestionRecord) => void): Promise<void> {
+    const message = await this.questions.create(draft, onPersisted);
+    if (message) new Notice(message);
+  }
+  private async updateManagedQuestion(question: QuestionRecord, draft: ManagedQuestionDraft, onPersisted?: (question: QuestionRecord) => void): Promise<void> {
+    const message = await this.questions.update(question, draft, onPersisted);
+    if (message) new Notice(message);
   }
   private moveManagedQuestion(question: QuestionRecord & { id: string }, draft: ManagedQuestionDraft, onPersisted?: (question: QuestionRecord) => void): Promise<void> {
     return this.questions.move(question, draft, onPersisted);
   }
-  private deleteManagedQuestion(question: QuestionRecord & { id: string }): Promise<void> { return this.questions.delete(question); }
+  private async deleteManagedQuestion(question: QuestionRecord & { id: string }): Promise<void> {
+    const message = await this.questions.delete(question);
+    if (message) new Notice(message);
+  }
   private saveKeywordReferenceMeaning(target: string, label: string, meaning: string, sourcePath: string, preserveExistingWhenEmpty = false): Promise<void> {
     return this.keywords.saveReferenceMeaning(target, label, meaning, sourcePath, preserveExistingWhenEmpty);
   }
-  private saveKeywordMeaning(name: string, meaning: string, notify = true): Promise<void> { return this.keywords.saveMeaning(name, meaning, notify); }
-  private saveKeyword(current: KeywordNoteEntry | null, value: string, meaning: string): Promise<void> { return this.keywords.save(current, value, meaning); }
-  private deleteKeyword(entry: KeywordNoteEntry): Promise<void> { return this.keywords.delete(entry); }
+  private async saveKeywordMeaning(name: string, meaning: string, notify = true): Promise<void> {
+    const message = await this.keywords.saveMeaning(name, meaning);
+    if (notify && message) new Notice(message);
+  }
+  private async saveKeyword(current: KeywordNoteEntry | null, value: string, meaning: string): Promise<void> {
+    const message = await this.keywords.save(current, value, meaning);
+    if (message) new Notice(message);
+  }
+  private async deleteKeyword(entry: KeywordNoteEntry): Promise<void> {
+    const message = await this.keywords.delete(entry);
+    if (message) new Notice(message);
+  }
   private loadKeywordMeanings(question: QuestionRecord): Promise<Map<string, string>> { return this.keywords.loadMeanings(question); }
   private readKeywordNote(path: string): Promise<string> { return this.keywords.readMeaning(path); }
   private applyFollowUpChanges(

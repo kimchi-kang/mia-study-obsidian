@@ -1,4 +1,4 @@
-import { Notice, TFile, normalizePath } from "obsidian";
+import { TFile, normalizePath } from "obsidian";
 import { followUpBlockLinks } from "../core/follow-up";
 import { validateKeywordMeaning } from "../core/keyword-note";
 import {
@@ -66,7 +66,7 @@ export class QuestionOperations {
   ) {}
 
   /** Registers a hand-written question with MIA, or updates its study metadata. */
-  async writeMetadata(question: QuestionRecord, metadata: QuestionMetadataInput): Promise<void> {
+  async writeMetadata(question: QuestionRecord, metadata: QuestionMetadataInput): Promise<string> {
     const { app } = this.host;
     const file = app.vault.getAbstractFileByPath(question.filePath);
     if (!(file instanceof TFile)) throw new Error("문제 파일을 찾지 못했습니다.");
@@ -83,10 +83,10 @@ export class QuestionOperations {
       return latest.id ? updateQuestionMetadata(content, latest, next) : registerQuestion(content, latest, next, id);
     });
     await this.host.index.refreshFile(file);
-    new Notice(question.id ? "MIA 학습 정보를 저장했습니다." : "문제를 MIA에 등록했습니다.");
+    return question.id ? "MIA 학습 정보를 저장했습니다." : "문제를 MIA에 등록했습니다.";
   }
 
-  async create(draft: ManagedQuestionDraft, onPersisted?: (question: QuestionRecord) => void): Promise<void> {
+  async create(draft: ManagedQuestionDraft, onPersisted?: (question: QuestionRecord) => void): Promise<string> {
     const { app } = this.host;
     const subject = validateSubjectName(draft.subject);
     const folderPath = normalizePath(`${this.host.managedRoot}/${subject}`);
@@ -133,10 +133,10 @@ export class QuestionOperations {
       throw new Error("원본 질문은 추가됐지만 화면·과목 노트 갱신을 완료하지 못했습니다. 입력을 유지한 채 다시 저장해 갱신을 재시도하세요.", { cause: error });
     }
     if (keywordError) throw keywordError;
-    new Notice("질문을 문제은행에 추가했습니다.");
+    return "질문을 문제은행에 추가했습니다.";
   }
 
-  async update(question: QuestionRecord, draft: ManagedQuestionDraft, onPersisted?: (question: QuestionRecord) => void): Promise<void> {
+  async update(question: QuestionRecord, draft: ManagedQuestionDraft, onPersisted?: (question: QuestionRecord) => void): Promise<string> {
     const { app } = this.host;
     if (!question.id) throw new Error("등록되지 않은 질문은 GUI에서 전체 수정할 수 없습니다.");
     const nextSubject = validateSubjectName(draft.subject);
@@ -149,10 +149,9 @@ export class QuestionOperations {
     assertQuestionUnchanged(question, current);
     if (nextSubject !== question.subject) {
       await this.move(question as RegisteredQuestion, { ...draft, subject: nextSubject }, onPersisted);
-      new Notice(this.notes.containsQuestion(question)
+      return this.notes.containsQuestion(question)
         ? "질문을 다른 과목으로 옮기고 두 과목 노트를 갱신했습니다."
-        : "질문을 다른 과목으로 옮기고 대상 과목 노트를 갱신했습니다.");
-      return;
+        : "질문을 다른 과목으로 옮기고 대상 과목 노트를 갱신했습니다.";
     }
     this.validateDraft(draft, question.filePath, { content: latest, original: current, questions });
     const managed = this.notes.containsQuestion(question);
@@ -187,7 +186,7 @@ export class QuestionOperations {
       throw new Error(`원본 문제는 저장됐지만 화면·연결 노트 갱신을 완료하지 못했습니다. 입력 내용은 유지됩니다. 다시 저장해 갱신을 재시도하세요. (${error instanceof Error ? error.message : String(error)})`, { cause: error });
     }
     if (keywordError) throw keywordError;
-    new Notice("질문과 학습 정보를 수정했습니다.");
+    return "질문과 학습 정보를 수정했습니다.";
   }
 
   /**
@@ -312,7 +311,7 @@ export class QuestionOperations {
     if (keywordError) throw keywordError;
   }
 
-  async delete(question: RegisteredQuestion): Promise<void> {
+  async delete(question: RegisteredQuestion): Promise<string> {
     const { app } = this.host;
     const file = app.vault.getAbstractFileByPath(question.filePath);
     if (!(file instanceof TFile)) throw new Error("문제 파일을 찾지 못했습니다.");
@@ -333,7 +332,7 @@ export class QuestionOperations {
     } catch (error) {
       throw new Error("문제와 평가·연결은 삭제했지만 과목 노트 갱신은 완료되지 않았습니다. 과목 노트를 다시 확인하세요.", { cause: error });
     }
-    new Notice(managed ? "질문을 문제은행과 과목 노트에서 삭제했습니다." : "질문을 원문에서 삭제했습니다.");
+    return managed ? "질문을 문제은행과 과목 노트에서 삭제했습니다." : "질문을 원문에서 삭제했습니다.";
   }
 
   /** Returns (does not throw) so derived notes are still refreshed after the question is saved. */

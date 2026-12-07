@@ -1,4 +1,4 @@
-import { Notice, TFile, TFolder, normalizePath } from "obsidian";
+import { TFile, TFolder, normalizePath } from "obsidian";
 import { createSubjectBank, renameSubjectBank, validateSubjectName } from "../core/managed-question";
 import { portableNameKey } from "../core/note-name";
 import { isManagedSubjectNote, renderSubjectNote, subjectNoteFileName } from "../core/subject-note";
@@ -27,7 +27,7 @@ export class SubjectOperations {
       .sort((left, right) => left.localeCompare(right, "ko"));
   }
 
-  async create(value: string): Promise<void> {
+  async create(value: string): Promise<string> {
     const { app } = this.host;
     const subject = validateSubjectName(value);
     const keywordContainer = this.keywordContainerName();
@@ -39,14 +39,14 @@ export class SubjectOperations {
     await app.vault.createFolder(folderPath);
     await app.vault.create(normalizePath(`${folderPath}/문제은행.md`), createSubjectBank(subject));
     await app.vault.create(this.notes.path(subject), renderSubjectNote(subject, []));
-    new Notice(`${subject} 과목을 만들었습니다.`);
+    return `${subject} 과목을 만들었습니다.`;
   }
 
   /** Renames the folder and its generated note, then rolls both back if any later step fails. */
-  async rename(current: string, value: string): Promise<void> {
+  async rename(current: string, value: string): Promise<string> {
     const { app } = this.host;
     const next = validateSubjectName(value);
-    if (next === current) return;
+    if (next === current) return "";
     const keywordContainer = this.keywordContainerName();
     if (keywordContainer && portableNameKey(next) === portableNameKey(keywordContainer)) throw new Error("키워드 보관 폴더와 같은 이름은 사용할 수 없습니다.");
     const currentPath = normalizePath(`${this.host.managedRoot}/${current}`);
@@ -121,10 +121,10 @@ export class SubjectOperations {
       throw error;
     }
     await this.host.index.rebuild();
-    new Notice(`${current} 과목을 ${next}(으)로 변경했습니다.`);
+    return `${current} 과목을 ${next}(으)로 변경했습니다.`;
   }
 
-  async delete(subject: string): Promise<void> {
+  async delete(subject: string): Promise<string> {
     const { app } = this.host;
     const folderPath = normalizePath(`${this.host.managedRoot}/${subject}`);
     const folder = app.vault.getAbstractFileByPath(folderPath);
@@ -143,7 +143,7 @@ export class SubjectOperations {
       await this.host.index.rebuild();
       throw new Error("과목 폴더는 휴지통으로 이동했지만 평가 또는 연결 정리가 완료되지 않았습니다. 복구하려면 휴지통의 과목 폴더를 확인하세요.", { cause: error });
     }
-    new Notice(`${subject} 과목을 휴지통으로 이동했습니다.`);
+    return `${subject} 과목을 휴지통으로 이동했습니다.`;
   }
 
   /** Top-level folder of the keyword folder when it sits inside the managed root; never a subject. */
