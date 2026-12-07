@@ -17,9 +17,10 @@ interface PdfWindow {
 }
 
 interface DesktopExportApi {
-  remote: {
-    app: { getPath(name: "downloads"): string };
-    BrowserWindow: new (options: {
+  // 최신 Electron에서는 remote가 빠질 수 있어 선택 속성으로 둔다.
+  remote?: {
+    app?: { getPath(name: "downloads"): string };
+    BrowserWindow?: new (options: {
       show: boolean;
       webPreferences: { javascript: boolean; nodeIntegration: boolean; contextIsolation: boolean; sandbox: boolean };
     }) => PdfWindow;
@@ -76,7 +77,11 @@ export async function printHtmlToPdf(html: string): Promise<ArrayBuffer> {
   }
 }
 
-export function downloadsDirectory(): string { return desktopApi().remote.app.getPath("downloads"); }
+/** 다운로드 폴더 경로. remote를 쓸 수 없는 Obsidian이면 null. */
+export function downloadsDirectory(): string | null {
+  const getPath = desktopApi().remote?.app?.getPath;
+  return typeof getPath === "function" ? getPath.call(desktopApi().remote?.app, "downloads") : null;
+}
 export async function openExportFile(path: string): Promise<void> {
   const error = await desktopApi().shell.openPath(path);
   if (error) throw new Error(error);

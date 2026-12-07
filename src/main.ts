@@ -239,6 +239,8 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     if (this.unloadRequested || !this.store) return;
     try { await this.synchronizeStudyData(); }
     catch (error) { new Notice(`기기 간 복습 기록 확인 실패: ${errorMessage(error)}`); }
+    // .obsidian 안의 marks.json은 보관함 이벤트가 없으므로 여기서 다시 읽는다.
+    await this.reloadMemorizationMarks();
   }
 
   /** 야간 모드 저장 → body 클래스 → 열린 MIA 화면 순서로 같은 상태를 맞춘다. */
@@ -319,7 +321,9 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     return () => { this.markListeners.delete(listener); };
   }
 
-  private async reloadMemorizationMarks(): Promise<void> {
+  /** 다른 기기에서 온 암기 표시를 다시 읽는다. 실패해도 화면 흐름은 막지 않는다. */
+  async reloadMemorizationMarks(): Promise<void> {
+    if (!this.memorizationMarks) return;
     try { await this.memorizationMarks.load(); }
     catch (error) { console.error("암기 표시를 불러오지 못했습니다.", error); }
   }

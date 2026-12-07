@@ -446,6 +446,7 @@ export class MiaStudyView extends ItemView {
       await this.plugin.synchronizeStudyData();
       if (this.closed) return;
       await this.plugin.studyUi.load();
+      await this.plugin.reloadMemorizationMarks?.();
       if (this.closed || this.isMutatingReview || (interval && this.isOverview)) return;
       // A focus event can occur between pointerdown and click. Replacing unchanged
       // controls here drops that first tap; visibility changes still refresh timers.

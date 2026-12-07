@@ -21,11 +21,13 @@ async function prepareExport(host: SubjectExportHost, subject: string, options: 
 }
 
 async function saveDesktopExport(filename: string, { data, count, warnings }: SubjectExportResult): Promise<ExportReceipt> {
-  const path = await writeExportFile(downloadsDirectory(), filename, data);
+  const directory = downloadsDirectory();
+  if (directory === null) throw new Error("이 Obsidian 버전에서는 다운로드 폴더를 찾을 수 없습니다.");
+  const path = await writeExportFile(directory, filename, data);
   return { path, count, warnings, openFile: () => openExportFile(path), revealFile: () => revealExportFile(path) };
 }
 
-/** 데스크톱은 다운로드 폴더, 모바일은 보관함에 Word 파일을 저장한다. */
+/** 데스크톱은 다운로드 폴더, 모바일(또는 다운로드 폴더를 못 찾는 데스크톱)은 보관함에 Word 파일을 저장한다. */
 export async function exportSubjectWord(
   host: SubjectExportHost,
   subject: string,
@@ -36,7 +38,8 @@ export async function exportSubjectWord(
   const { exportSubjectDocx } = await import("../core/subject-export");
   const result = await exportSubjectDocx(subject, questions, readImage, presentation);
   const filename = subjectExportFilename(subject, options, preparedAt ?? new Date());
-  if (Platform.isDesktopApp) return saveDesktopExport(filename, result);
+  // 다운로드 폴더를 쓸 수 없는 데스크톱은 모바일처럼 보관함에 저장한다.
+  if (Platform.isDesktopApp && downloadsDirectory() !== null) return saveDesktopExport(filename, result);
   const folder = "MIA 출력";
   await ensureFolder(app, folder);
   const stem = `${folder}/${filename.slice(0, -5)}`;
