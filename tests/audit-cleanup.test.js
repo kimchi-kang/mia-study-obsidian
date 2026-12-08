@@ -87,6 +87,12 @@ it("직접 작성한 키워드 노트는 제목을 제외한 본문을 의미 �
   expect(modal.contentEl.querySelector(".mia-keyword-meaning .mia-answer").textContent.trim()).toBe(body);
 });
 
+it("키워드 의미 표시는 코드 블록 안의 ## 의미 줄을 섹션으로 보지 않는다", () => {
+  const body = "높이가 같은 점을 이은 선.\n\n```md\n## 의미\n```";
+  expect(readKeywordDisplayMeaning(`# 등고선\n\n${body}\n`)).toBe(body);
+  expect(readKeywordDisplayMeaning("# 등고선\r\n\r\n## 의미\r\n\r\n높이가 같은 점.\r\n\r\n## 연결\r\n")).toBe("높이가 같은 점.");
+});
+
 it("문제 편집의 꼬리질문 검색은 한글 조합이 끝날 때 결과를 갱신한다", () => {
   const questions = ["등고선", "해안선"].map((heading, index) => ({
     id: `mia-q-geography-${index}`, heading, questionMarkdown: `${heading}의 의미는?`,

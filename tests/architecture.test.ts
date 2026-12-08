@@ -40,6 +40,7 @@ const rulesFor: Record<Layer, (file: string) => Rule[]> = {
     { name: `services/${file} does not depend on UI`, path: `services/${file}`, forbidden: UI_IMPORT },
     { name: `services/${file} does not use Web Storage`, path: `services/${file}`, forbidden: WEB_STORAGE },
     { name: `services/${file} does not load UI with import or require`, path: `services/${file}`, forbidden: UI_MODULE_CALL },
+    { name: `services/${file} leaves user notices to main or UI`, path: `services/${file}`, forbidden: /\bNotice\b/ },
   ],
   ui: (file) => [
     { name: `ui/${file} does not persist vault data directly`, path: `ui/${file}`, forbidden: DIRECT_VAULT_PERSISTENCE },

@@ -42,8 +42,10 @@ export function readKeywordMeaning(content: string): string {
 }
 
 export function readKeywordDisplayMeaning(content: string): string {
-  return /^ {0,3}##\s+의미\s*$/m.test(content)
-    ? readKeywordMeaning(content)
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  const section = meaningSection(lines);
+  return section
+    ? lines.slice(section.start + 1, section.end).join("\n").trim()
     : content.replace(/^\uFEFF?\s*# [^\n]*\n?/, "").trim();
 }
 

@@ -1507,7 +1507,7 @@ export class MiaStudyView extends ItemView {
           }
           this.session.recordRating({ index: ratedIndex, id: question.id, grade: preview.grade, baseline, state, queueBefore });
           this.showUndoFeedback(GRADE_LABELS[preview.grade]);
-          this.answerVisible = this.sessionMode === "browse";
+          this.answerVisible = this.session.answerVisibleAt(this.queueIndex);
           this.endReviewSave();
           this.refreshLearningQueue();
           if (!this.closed) this.app.workspace.requestSaveLayout();

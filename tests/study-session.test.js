@@ -715,6 +715,19 @@ describe("study view scheduling integration", () => {
     expect(ui.view.getState().queue.at(-1)).toBe("q");
   });
 
+  it("keeps the answer open on an already rated next card after re-rating an earlier card", async () => {
+    const ui = setup({ linked: true }); ui.view.startReview(["q", "related"]);
+    await ui.button("정답 보기").click(); await ui.button("너무 쉬움").click();
+    await ui.button("정답 보기").click(); await ui.button("너무 쉬움").click();
+    ui.view.moveToQuestion(0);
+    expect(ui.view.queue[ui.view.queueIndex]).toBe("q");
+    await ui.button("암기").click();
+    expect(ui.view.queue[ui.view.queueIndex]).toBe("related");
+    expect(ui.view.getState().answerVisible).toBe(true);
+    expect(ui.button("정답 보기")).toBeUndefined();
+    expect(ui.button("너무 쉬움")).toBeDefined();
+  });
+
   it("can explicitly skip a new ungraded retry without deleting its stored review", async () => {
     const ui = setup(); await ui.button("정답 보기").click(); await ui.button("못 암기").click();
     await vi.advanceTimersByTimeAsync(60_000);
