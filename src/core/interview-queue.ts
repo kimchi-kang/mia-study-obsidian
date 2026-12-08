@@ -381,10 +381,20 @@ export function speakableMath(tex: string): string {
   return text;
 }
 
+/**
+ * 줄 앞 문제 번호(Q1., Q1-2), **Q3.**, [Q4], 인용·제목·목록 기호 뒤의 Q5: 등). 번호 뒤에
+ * 구분 기호가 있을 때만 번호로 본다. "Q3 사분위수", "Q1-Q3 범위"처럼 공백·하이픈만
+ * 오는 경우는 본문 용어일 수 있어 그대로 읽는다.
+ */
+const LEADING_QUESTION_NUMBER =
+  /^([ \t]*(?:(?:>[ \t]*|(?:#+|[-*+]|\d+\.)[ \t]+))*)[*_~]*[[(【]?[*_~]*[ \t]*Q[ \t]*\d+(?:[ \t]*[-.][ \t]*\d+)*[ \t]*(?:[*_~]*[\])】.:：][*_~]*)+[ \t]*/gim;
+
 function speakableMarkdown(markdown: string): string {
   return markdown
     // 닫는 펜스는 여는 펜스와 같은 문자로 같거나 더 길게 쓸 수 있다.
     .replace(/^[ \t]*(`{3,}|~{3,})[^\r\n]*\r?\n[\s\S]*?^[ \t]*\1[`~]*[\t ]*\r?$/gm, " 코드 ")
+    // 문제 번호는 읽지 않는다. 수식 변환 전에 지워야 수식이 풀린 글자를 번호로 오인하지 않는다.
+    .replace(LEADING_QUESTION_NUMBER, "$1")
     // 블록 수식($$…$$)은 길어서 "수식"으로 줄이고, 인라인 수식은 짧으면 읽는다.
     .replace(/\$\$[\s\S]*?\$\$|\$([^$\r\n]+)\$/g, (whole, inline?: string) => ` ${inline === undefined ? "수식" : speakableMath(inline)} `)
     .replace(/!\[\[[^\]\r\n]+\]\]|!\[[^\]\r\n]*\]\((?:[^()\r\n]|\([^()\r\n]*\))*\)/g, "")

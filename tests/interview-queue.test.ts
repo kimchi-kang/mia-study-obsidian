@@ -214,6 +214,26 @@ describe("실전 낭독 문장", () => {
     expect(speakablePrompt("자유도의 뜻은?", "")).toBe("자유도의 뜻은?");
     expect(speakablePrompt("자유도의 뜻은?", "원문: [[노트]]")).toBe("자유도의 뜻은?");
   });
+
+  it("줄 앞 문제 번호는 읽지 않는다", () => {
+    expect(speakablePrompt("제목", "Q1. 편서풍의 원인은?")).toBe("편서풍의 원인은?");
+    expect(speakablePrompt("제목", "Q1.편서풍의 원인은?")).toBe("편서풍의 원인은?");
+    expect(speakablePrompt("제목", "**Q3.** 등고선이란?")).toBe("등고선이란?");
+    expect(speakablePrompt("제목", "[Q4] 축척이란?")).toBe("축척이란?");
+    expect(speakablePrompt("제목", "q12) 경도란?")).toBe("경도란?");
+    expect(speakablePrompt("제목", "> Q1-2: 소문항\n- Q5. 목록 질문")).toBe("소문항 목록 질문");
+    expect(speakablePrompt("### Q7. 위도란?", "")).toBe("위도란?");
+    expect(speakablePrompt("### Q7. 위도란?", "Q7.")).toBe("위도란?");
+  });
+
+  it("번호처럼 보이는 본문 용어는 그대로 읽는다", () => {
+    expect(speakablePrompt("제목", "Q3 사분위수의 뜻은?")).toBe("Q3 사분위수의 뜻은?");
+    expect(speakablePrompt("제목", "Q1 과 Q3의 차이는?")).toBe("Q1 과 Q3의 차이는?");
+    expect(speakablePrompt("제목", "Q1-Q3 범위를 구하라")).toBe("Q1-Q3 범위를 구하라");
+    expect(speakablePrompt("제목", "Q1과 Q3의 차이")).toBe("Q1과 Q3의 차이");
+    expect(speakablePrompt("제목", "Q-learning이란?")).toBe("Q-learning이란?");
+    expect(speakablePrompt("제목", "두 값 Q1. Q3를 비교하라")).toBe("두 값 Q1. Q3를 비교하라");
+  });
 });
 
 describe("질문 읽기 음성 설정", () => {
