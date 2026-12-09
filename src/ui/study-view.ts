@@ -671,23 +671,39 @@ export class MiaStudyView extends ItemView {
 
   /**
    * 이 기기의 위치 기록 뒤에 다른 기기가 이어서 저장한 경우, 잠가야 할 위치의 끝(저장된 큐 기준, 이 위치 앞까지 잠금).
-   * 그 기기가 지나온 위치와, 기록 뒤에 평가된 이번 세션 문제의 첫 위치까지 잠근다. 더 많이 잠그는 쪽이 안전하다.
+   * 그 기기가 지나온 위치와, 이 기기가 모르는 평가 수만큼 그 문제의 다음 차례를 잠근다.
+   * 이 기기에서 한 평가는 세지 않으므로 이 기기가 평가한 문제의 반복 차례는 잠그지 않는다.
    */
   private staleLockEnd(saved: StudyResume, positions: StudySessionPositions): number {
     const summary = saved.sessionSummary;
     let end = saved.queueIndex;
     if (!summary) return end;
     const recordedAt = Date.parse(positions.resumeUpdatedAt ?? "");
+    // 기록 시각이 있으면 이 기기의 평가는 모두 그 전이다. 없으면(1.11.16 기록) 세션 시작 뒤 평가에서 이 기기가 아는 평가를 뺀다.
     const since = Number.isFinite(recordedAt) ? recordedAt : summary.startedAt;
-    const covered = Math.max(positions.frontier, ...(positions.rated ?? positions.attempts.map(({ index }) => index)).map(index => index + 1));
+    const known = new Map<string, number>();
+    if (!Number.isFinite(recordedAt)) {
+      const ownPositions = new Set([...(positions.rated ?? []), ...positions.attempts.map(({ index }) => index)]);
+      for (let position = 0; position < positions.frontier; position += 1) ownPositions.add(position);
+      for (const position of ownPositions) {
+        const id = saved.queue[position];
+        if (id !== undefined) known.set(id, (known.get(id) ?? 0) + 1);
+      }
+    }
+    const covered = Math.max(positions.frontier, ...[...(positions.rated ?? []), ...positions.attempts.map(({ index }) => index)].map(index => index + 1));
     const graded = new Set(summary.grades.map(({ id }) => id));
-    const seen = new Set<string>();
+    const unknown = new Map<string, number>();
+    for (const id of graded) {
+      const after = (this.plugin.store.getReview(id)?.history ?? []).filter(entry => Date.parse(entry.review) > since).length;
+      const count = after - (known.get(id) ?? 0);
+      if (count > 0) unknown.set(id, count);
+    }
     for (let position = covered; position < saved.queue.length; position += 1) {
       const id = saved.queue[position]!;
-      if (seen.has(id) || !graded.has(id)) continue;
-      seen.add(id);
-      const reviewedAt = Date.parse(this.plugin.store.getReview(id)?.history.at(-1)?.review ?? "");
-      if (Number.isFinite(reviewedAt) && reviewedAt > since) end = Math.max(end, position + 1);
+      const count = unknown.get(id) ?? 0;
+      if (count <= 0) continue;
+      unknown.set(id, count - 1);
+      end = Math.max(end, position + 1);
     }
     return end;
   }

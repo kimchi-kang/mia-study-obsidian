@@ -221,6 +221,31 @@ describe("시험 모드 이어하기의 평가 위치", () => {
     expect([...view.sessionSkipped]).toEqual([]);
   });
 
+  it("1.11.16이 남긴 위치 기록으로 이어해도 이 기기에서 평가한 문제의 반복 차례는 잠그지 않는다", async () => {
+    const queue = ["a", "b", "c"];
+    const vault = sharedVault(queue);
+    const device = vault.device();
+    const first = device.open();
+    first.view.startReview(queue);
+    await rate(first.view, Rating.Again);
+    advance(120_000);
+    await rate(first.view, Rating.Good);
+    expect(first.view.getState()).toMatchObject({ queue: ["a", "b", "a", "c"], queueIndex: 2 });
+    await first.studyUi.load();
+    // 1.11.16은 rated·resumeUpdatedAt 없이 위치 기록을 남겼다.
+    const resume = first.studyUi.resume;
+    const record = first.studyUi.sessionPositions(resume.sessionSummary.startedAt, resume.queue);
+    const { rated, resumeUpdatedAt, ...legacy } = record;
+    first.studyUi.saveSessionPositions(legacy);
+
+    const { view } = device.open();
+    await view.resumeStudy();
+    expect(view.getState().queueIndex).toBe(2);
+    const before = vault.reviews.a.history.length;
+    await rate(view, Rating.Good);
+    expect(vault.reviews.a.history).toHaveLength(before + 1);
+  });
+
   it("다른 기기가 평가한 뒤 앞 문제로 돌아가 저장해도 원래 기기에서 그 평가 위치를 잠근다", async () => {
     const queue = ["a", "b", "c"];
     const vault = sharedVault(queue);
