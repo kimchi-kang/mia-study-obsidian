@@ -1,0 +1,300 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Rating } from "ts-fsrs";
+import { FsrsService } from "../src/core/fsrs-service";
+import { DEFAULT_SETTINGS } from "../src/core/models";
+import { parseSessionPositions, StudyUiStore } from "../src/services/study-ui-store";
+import { MiaStudyView } from "../src/ui/study-view";
+import { createLayoutDom } from "./fixtures/study-layout-render";
+
+vi.mock("obsidian", async () => {
+  const { obsidianLayoutBoundary } = await import("./fixtures/study-layout-obsidian");
+  return { ...obsidianLayoutBoundary(), Notice: class {} };
+});
+
+function sharedVault(ids) {
+  const questions = ids.map(id => ({
+    id, heading: `문제 ${id}`, questionMarkdown: `질문 ${id}`, answerMarkdown: `정답 ${id}`,
+    subject: "지리학", questionType: "정의형", filePath: "bank.md", coreKeywords: [], subKeywords: [], followUpIds: [],
+  }));
+  const files = new Map();
+  const reviews = {};
+  const settings = structuredClone(DEFAULT_SETTINGS);
+  const store = {
+    settings, reviews,
+    getReview: id => reviews[id],
+    getReviewVersion: id => reviews[id] ? JSON.stringify(reviews[id]) : null,
+    async setReview(id, state) { reviews[id] = state; },
+    async removeReview(id) { delete reviews[id]; },
+  };
+  const fsrs = new FsrsService(settings);
+
+  // 보관함은 공유하고 기기마다 Obsidian의 로컬 저장소를 따로 둔다.
+  function device() {
+    const local = new Map();
+    const app = {
+      loadLocalStorage: key => local.get(key),
+      saveLocalStorage(key, value) { local.set(key, value); },
+      vault: {
+        adapter: {
+          exists: async path => files.has(path),
+          read: async path => files.get(path),
+          async write(path, data) { files.set(path, data); },
+        },
+      },
+      workspace: { requestSaveLayout() {} },
+    };
+    function open() {
+      const studyUi = new StudyUiStore(app, "ui-state.json");
+      const plugin = {
+        manifest: { version: "test" }, studyUi, fsrs, store, listSubjects: () => [],
+        index: { diagnostics: [], candidates: [], isReady: true, registered: questions, questionById: id => questions.find(q => q.id === id) },
+      };
+      const leaf = { app, setViewState: async ({ state }) => view.setState(state, {}) };
+      const view = new MiaStudyView(leaf, plugin);
+      document.body.append(view.contentEl);
+      return { view, studyUi };
+    }
+    return { open };
+  }
+  return { device, reviews, fsrs };
+}
+
+const buttons = view => [...view.contentEl.querySelectorAll("button")];
+const button = (view, label) => buttons(view).find(item => item.textContent.trim() === label);
+const gradeButton = (view, grade) => view.contentEl.querySelector(`button[data-grade="${grade}"]`);
+const reveal = view => button(view, "정답 보기")?.click();
+const previous = view => button(view, "← 이전 문제").click();
+const next = view => button(view, "다음 문제 →").click();
+const advance = milliseconds => vi.setSystemTime(Date.now() + milliseconds);
+
+async function rate(view, grade) {
+  const previousIndex = view.getState().queueIndex;
+  reveal(view);
+  advance(15_000);
+  gradeButton(view, grade).click();
+  await vi.waitFor(() => expect(view.getState().queueIndex).toBe(previousIndex + 1));
+}
+
+function expectLocked(view) {
+  reveal(view);
+  const ratings = buttons(view).filter(item => item.dataset.grade);
+  expect(ratings).toHaveLength(4);
+  expect(ratings.every(item => item.disabled)).toBe(true);
+}
+
+let dom;
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-09T09:00:00Z"));
+  dom = createLayoutDom();
+  vi.stubGlobal("document", dom.window.document);
+  vi.stubGlobal("window", dom.window);
+});
+afterEach(() => {
+  dom.window.close();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("시험 모드 이어하기의 평가 위치", () => {
+  it("다른 기기에서 평가한 위치를 잠그고 틀린 문제를 다시 출제한다", async () => {
+    const queue = ["a", "b", "c"];
+    const vault = sharedVault(queue);
+    const originalDevice = vault.device();
+    const initial = originalDevice.open();
+    initial.view.startReview(queue);
+    await rate(initial.view, Rating.Good);
+    await initial.studyUi.load();
+
+    const other = vault.device().open();
+    await other.view.resumeStudy();
+    await rate(other.view, Rating.Again);
+    await other.studyUi.load();
+
+    const { view } = originalDevice.open();
+    await view.resumeStudy();
+    expect(view.getState().queueIndex).toBe(2);
+    previous(view);
+    expectLocked(view);
+    next(view);
+    expect([...view.sessionSkipped]).toEqual([]);
+    advance(120_000);
+    await rate(view, Rating.Good);
+    expect(view.getState().queue).toEqual(["a", "b", "c", "b"]);
+  });
+
+  it("작업 공간 큐가 더 오래됐으면 공통 앞부분의 평가 위치를 복원한다", async () => {
+    const queue = ["a", "b", "c"];
+    const device = sharedVault(queue).device();
+    const original = device.open();
+    original.view.startReview(queue);
+    await rate(original.view, Rating.Again);
+    await rate(original.view, Rating.Easy);
+    previous(original.view);
+    previous(original.view);
+    const workspace = structuredClone(original.view.getState());
+
+    advance(120_000);
+    next(original.view);
+    next(original.view);
+    await original.studyUi.load();
+    expect(original.studyUi.resume.queue).toEqual(["a", "b", "a", "c"]);
+
+    const restored = device.open();
+    await restored.studyUi.load();
+    await restored.view.setState(workspace, {});
+    expect(restored.view.getState()).toMatchObject({ queue, queueIndex: 0 });
+    expectLocked(restored.view);
+    next(restored.view);
+    expectLocked(restored.view);
+    expect([...restored.view.sessionSkipped]).toEqual([]);
+  });
+
+  it("큐와 위치가 같은 새 집중 시험에서 이전 시험의 평가를 취소하지 않는다", async () => {
+    const queue = ["a", "b", "c"];
+    const vault = sharedVault(queue);
+    const original = vault.device().open();
+    original.view.startReview(queue, "recall", true);
+    await rate(original.view, Rating.Good);
+    await original.studyUi.load();
+
+    advance(30_000);
+    const other = vault.device().open();
+    other.view.startReview(queue, "recall", true);
+    next(other.view);
+    await other.studyUi.load();
+
+    await original.view.resumeStudy();
+    expect(original.view.getState()).toMatchObject({ queue, queueIndex: 1 });
+    await original.view.undoLastRating();
+    expect(vault.reviews.a.history.map(item => item.rating)).toEqual([Rating.Good]);
+  });
+
+  it("위치 기록 없이 이어한 반복 평가를 취소하면 이전 결과와 큐를 복원한다", async () => {
+    const vault = sharedVault(["a", "b"]);
+    const original = vault.device().open();
+    original.view.startReview(["a", "b"]);
+    await rate(original.view, Rating.Again);
+    await original.studyUi.load();
+
+    const other = vault.device().open();
+    await other.view.resumeStudy();
+    advance(120_000);
+    await rate(other.view, Rating.Good);
+    await rate(other.view, Rating.Good);
+    await other.view.undoLastRating();
+    await other.studyUi.load();
+    expect(other.studyUi.resume).toMatchObject({
+      queue: ["a", "b", "a"], queueIndex: 2,
+      sessionSummary: { grades: expect.arrayContaining([{ id: "a", grade: Rating.Again }]) },
+    });
+    expect(vault.reviews.a.history.map(item => item.rating)).toEqual([Rating.Again]);
+  });
+
+  it("외부 평가로 등급을 잊은 위치가 건너뜀으로 기록되지 않고 다시 열어도 잠긴다", async () => {
+    const queue = ["a", "b", "c"];
+    const vault = sharedVault(queue);
+    const device = vault.device();
+    const original = device.open();
+    original.view.startReview(queue);
+    await rate(original.view, Rating.Again);
+    advance(1_000);
+    vault.reviews.a = vault.fsrs.rate(vault.reviews.a, Rating.Again, new Date(), "a");
+    original.view.session.forgetChangedReviews(id => vault.reviews[id]);
+    original.view.render();
+
+    previous(original.view);
+    expectLocked(original.view);
+    next(original.view);
+    expect([...original.view.sessionSkipped]).toEqual([]);
+    await original.studyUi.load();
+    const saved = original.studyUi.resume;
+    expect(original.studyUi.sessionPositions(saved.sessionSummary.startedAt, saved.queue)).toMatchObject({
+      attempts: [], rated: [0], resumeUpdatedAt: saved.updatedAt,
+    });
+
+    const { view } = device.open();
+    await view.resumeStudy();
+    previous(view);
+    expectLocked(view);
+    next(view);
+    expect([...view.sessionSkipped]).toEqual([]);
+  });
+
+  it("다른 기기가 평가한 뒤 앞 문제로 돌아가 저장해도 원래 기기에서 그 평가 위치를 잠근다", async () => {
+    const queue = ["a", "b", "c"];
+    const vault = sharedVault(queue);
+    const originalDevice = vault.device();
+    const initial = originalDevice.open();
+    initial.view.startReview(queue);
+    await rate(initial.view, Rating.Good);
+    await initial.studyUi.load();
+
+    const other = vault.device().open();
+    await other.view.resumeStudy();
+    await rate(other.view, Rating.Again);
+    previous(other.view);
+    previous(other.view);
+    expect(other.view.getState().queueIndex).toBe(0);
+    await other.studyUi.load();
+
+    const { view } = originalDevice.open();
+    await view.resumeStudy();
+    expect(view.getState().queueIndex).toBe(0);
+    next(view);
+    expect(view.getState().queueIndex).toBe(1);
+    expectLocked(view);
+    next(view);
+    expect([...view.sessionSkipped]).toEqual([]);
+    expect(vault.reviews.b.history).toHaveLength(1);
+  });
+
+  it("열어 둔 탭에서 이어할 때 위치가 같아도 다른 기기에서 틀린 문제를 큐에서 빼지 않는다", async () => {
+    const queue = ["a", "b", "c"];
+    const vault = sharedVault(queue);
+    const tab = vault.device().open();
+    tab.view.startReview(queue);
+    await rate(tab.view, Rating.Good);
+    await tab.studyUi.load();
+
+    const other = vault.device().open();
+    await other.view.resumeStudy();
+    await rate(other.view, Rating.Again);
+    previous(other.view);
+    expect(other.view.getState().queueIndex).toBe(1);
+    await other.studyUi.load();
+
+    await tab.studyUi.load();
+    await tab.view.resumeStudy();
+    expect(tab.view.getState()).toMatchObject({ queue, queueIndex: 1 });
+    expectLocked(tab.view);
+    next(tab.view);
+    expect([...tab.view.sessionSkipped]).toEqual([]);
+    advance(120_000);
+    await rate(tab.view, Rating.Good);
+    expect(tab.view.getState().queue).toEqual(["a", "b", "c", "b"]);
+  });
+
+  it("같은 위치를 다시 평가한 뒤 취소하면 세션 결과에서도 그 위치의 첫 평가 전으로 돌아간다", async () => {
+    const queue = ["a", "b"];
+    const vault = sharedVault(queue);
+    const { view, studyUi } = vault.device().open();
+    view.startReview(queue);
+    await rate(view, Rating.Again);
+    previous(view);
+    reveal(view);
+    advance(15_000);
+    gradeButton(view, Rating.Good).click();
+    await vi.waitFor(() => expect(view.getState().queueIndex).toBe(1));
+    await view.undoLastRating();
+    expect(vault.reviews.a).toBeUndefined();
+    await studyUi.load();
+    expect(studyUi.resume?.sessionSummary?.grades ?? []).not.toContainEqual(expect.objectContaining({ id: "a" }));
+  });
+});
+
+it("옛 기기 위치 기록을 읽고 잘못된 선택 필드만 무시한다", () => {
+  const legacy = { startedAt: 1, queue: ["a"], attempts: [{ index: 0, id: "a", grade: Rating.Again }], frontier: 0 };
+  expect(parseSessionPositions({ version: 1, ...legacy })).toEqual(legacy);
+  expect(parseSessionPositions({ version: 1, ...legacy, rated: [1], resumeUpdatedAt: "invalid" })).toEqual(legacy);
+});

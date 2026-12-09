@@ -24,7 +24,7 @@ import { StudyControlsModal } from "./study-controls-modal";
 import { dialogKey } from "./modal-open-guard";
 import { StudyAppearanceModal } from "./study-appearance-modal";
 import { memorizationMarkSaveError } from "../services/memorization-mark-store";
-import type { StudySessionSummary } from "../services/study-ui-store";
+import type { StudyResume, StudySessionPositions } from "../services/study-ui-store";
 import { renderKeywords } from "./keywords-page";
 import { overviewSignature, readOverview, renderDashboard, renderProgress, type OverviewSnapshot } from "./progress-pages";
 import { QuestionListState, renderQuestionsPage } from "./question-list-page";
@@ -66,6 +66,8 @@ interface BlockedSelection {
  */
 export class MiaStudyView extends ItemView {
   private readonly session = new StudySessionState();
+  /** 이 화면이 마지막으로 저장한 이어하기의 시각. 이어하기 파일이 이 값과 다르면 다른 기기가 그 뒤에 저장한 것이다. */
+  private lastSavedResumeAt: string | null = null;
 
   private get queue(): string[] { return this.session.queue; }
   private set queue(value: string[]) { this.session.queue = value; }
@@ -342,7 +344,7 @@ export class MiaStudyView extends ItemView {
       if (saved?.sessionMode === next.sessionMode && saved.queue.length === next.queue.length
         && saved.queue.every((id, index) => id === next.queue[index])) {
         if (next.sessionMode === "recall") {
-          positionsRestored = this.restoreSessionSummary(saved.sessionSummary, next.queue);
+          positionsRestored = this.restoreSessionSummary(saved);
           // 이어하기와 같이 작업 공간 복원도 집중 시험이면 첫 바퀴 동안 단기 재출제를 미룬다.
           this.focusedReview = saved.focusedReview === true;
         }
@@ -356,6 +358,8 @@ export class MiaStudyView extends ItemView {
               scrollTop: saved.scrollTop ?? 0, pageScrollTop: saved.pageScrollTop ?? 0, conceptsOpen: saved.conceptsOpen ?? false };
           }
         }
+      } else if (saved?.sessionMode === "recall" && next.sessionMode === "recall") {
+        positionsRestored = this.restoreSessionSummary(saved, undefined, next);
       }
       // 평가 위치를 되살리지 못했으면 지나온 위치는 평가한 것으로 본다(틀린 문제가 반복 단계에서 빠지지 않게).
       if (next.sessionMode === "recall" && !positionsRestored) this.session.restoredFrontier = next.queueIndex;
@@ -533,14 +537,17 @@ export class MiaStudyView extends ItemView {
     const reading = this.readingPosition.key === this.readingKey() ? this.readingPosition : { scrollTop: 0, pageScrollTop: 0, conceptsOpen: false };
     const plan = this.readOnlyBrowse ? null : planLearningQueue(this.queue, this.queueIndex, this.sessionSeed, this.plugin.store.reviews, this.sessionSkipped, new Date(), this.plugin.store.settings.studyManagement.learnAheadMinutes * 60_000);
     const complete = plan ? !plan.nextDue && plan.queue.length <= this.queueIndex : this.queueIndex >= this.queue.length;
+    const updatedAt = new Date().toISOString();
+    this.lastSavedResumeAt = complete ? null : updatedAt;
     // 평가 위치는 이어하기·Sync 파일이 아니라 기기 로컬 저장소에 둔다.
     this.plugin.studyUi.saveSessionPositions(complete || this.readOnlyBrowse ? null : {
       startedAt: this.sessionStartedAt, queue: [...this.queue], frontier: this.session.restoredFrontier,
       attempts: [...this.sessionAttempts].map(([index, attempt]) => ({ index, id: attempt.id, grade: attempt.grade })),
+      rated: this.session.ratedIndices(), resumeUpdatedAt: updatedAt,
     });
     void this.plugin.studyUi.saveResume(complete ? null : {
       queue: [...this.queue], seed: [...this.sessionSeed], skipped: [...this.sessionSkipped], queueIndex: this.queueIndex,
-      answerVisible: this.answerVisible, sessionMode: this.sessionMode, updatedAt: new Date().toISOString(),
+      answerVisible: this.answerVisible, sessionMode: this.sessionMode, updatedAt,
       scrollTop: reading.scrollTop, pageScrollTop: reading.pageScrollTop, conceptsOpen: reading.conceptsOpen,
       ...(this.focusedReview ? { focusedReview: true } : {}),
       ...(!this.readOnlyBrowse ? { sessionSummary: { startedAt: this.sessionStartedAt, grades: [...this.sessionGrades].map(([id, grade]) => ({ id, grade })) } } : {}),
@@ -563,14 +570,18 @@ export class MiaStudyView extends ItemView {
       const originalIndex = saved.queue.slice(0, saved.queueIndex).filter(exists).length;
       const index = saved.sessionMode === "browse" ? originalIndex : this.restoredQueueIndex(queue, originalIndex, saved.reviewCheckpoint);
       const advanced = index !== originalIndex;
-      const sameSession = this.queueIndex === index && this.sessionMode === saved.sessionMode && this.queue.length === queue.length && this.queue.every((id, position) => id === queue[position]);
+      const sameSession = this.queueIndex === index && this.sessionMode === saved.sessionMode
+        && this.queue.length === queue.length && this.queue.every((id, position) => id === queue[position])
+        && (saved.sessionMode !== "recall" || !saved.sessionSummary || this.sessionStartedAt === saved.sessionSummary.startedAt)
+        // 다른 기기가 그 뒤에 이어서 저장했으면(위치가 같아도) 새로 복원해 그 기기의 평가를 반영한다.
+        && (saved.sessionMode !== "recall" || this.lastSavedResumeAt === saved.updatedAt);
       this.blockedSelection = null;
       if (!sameSession) {
         // 앱을 다시 켜도 집중 시험이면 첫 바퀴 동안 단기 재출제를 계속 미룬다.
         this.focusedReview = saved.sessionMode === "recall" && saved.focusedReview === true;
         this.resetSessionState();
         this.sessionStartedAt = Date.now();
-        if (saved.sessionMode === "recall" && !this.restoreSessionSummary(saved.sessionSummary, saved.queue, exists)) this.session.restoredFrontier = index;
+        if (saved.sessionMode === "recall" && !this.restoreSessionSummary(saved, exists)) this.session.restoredFrontier = index;
         this.sessionSkipped = new Set(saved.skipped.filter(exists));
       }
       if (advanced) this.restoreCommittedSessionGrade(queue[originalIndex], originalIndex);
@@ -598,7 +609,7 @@ export class MiaStudyView extends ItemView {
     if (this.sessionMode !== "recall" || !this.queue.length) return false;
     const own = new Set([...this.sessionGrades.keys(), ...[...this.sessionAttempts.values()].map((attempt) => attempt.id)]);
     // 평가한 위치(또는 다시 열기 전에 지나온 위치)를 다시 보는 중이면 그 뒤의 아직 안 나온 위치만 정리한다.
-    const lastRated = Math.max(this.session.restoredFrontier - 1, ...this.sessionAttempts.keys());
+    const lastRated = Math.max(this.session.restoredFrontier - 1, ...this.session.ratedIndices());
     const from = Math.max(includeCurrent ? this.queueIndex : this.queueIndex + 1, lastRated + 1);
     const external = (id: string) => {
       if (own.has(id)) return false;
@@ -618,28 +629,67 @@ export class MiaStudyView extends ItemView {
   }
 
   /**
-   * 세션 요약과 평가 위치를 되살린다. savedQueue는 저장된 그대로의 큐이고, exists로 빠지는 문제가 있으면
-   * 위치를 남은 큐 기준으로 옮긴다. 평가 위치 기록까지 되살렸으면 true.
+   * 세션 요약과 평가 위치를 되살린다. 삭제된 문제가 있으면 남은 큐 기준으로 위치를 옮긴다.
+   * 작업 공간의 큐가 다르면 공통 앞부분의 위치만 되살린다.
    */
-  private restoreSessionSummary(summary: StudySessionSummary | undefined, savedQueue: string[], exists: (id: string) => boolean = () => true): boolean {
+  private restoreSessionSummary(saved: StudyResume, exists: (id: string) => boolean = () => true,
+    workspace?: Pick<StudyResume, "queue" | "queueIndex">): boolean {
+    const { sessionSummary: summary, queue: savedQueue } = saved;
     if (!summary) return false;
-    // These values describe the result only. Undo/regrading baselines stay local
-    // so a resumed snapshot cannot overwrite a newer durable review.
-    this.sessionStartedAt = summary.startedAt;
-    const scope = new Set(savedQueue.filter(exists));
-    this.sessionGrades = new Map(summary.grades.filter(item => scope.has(item.id)).map(item => [item.id, item.grade]));
     const positions = this.plugin.studyUi.sessionPositions(summary.startedAt, savedQueue);
+    let prefixLength = savedQueue.length;
+    if (workspace) {
+      prefixLength = 0;
+      while (prefixLength < savedQueue.length && savedQueue[prefixLength] === workspace.queue[prefixLength]) prefixLength += 1;
+      if (!positions || prefixLength === 0) return false;
+    }
+    // 요약은 결과만 복원한다. 취소와 재평가에 필요한 기준선은 기기 메모리에만 남긴다.
+    this.sessionStartedAt = summary.startedAt;
+    // 작업 공간 큐로 복원하면 그 큐에 있는 문제의 등급만 남긴다(큐에 없는 문제 등급이 섞이면 다음에 요약 전체가 버려진다).
+    const scope = new Set((workspace?.queue ?? savedQueue).filter(exists));
+    this.sessionGrades = new Map(summary.grades.filter(item => scope.has(item.id)).map(item => [item.id, item.grade]));
     if (!positions) return false;
     const moved = new Map<number, number>();
-    savedQueue.forEach((id, index) => { if (exists(id)) moved.set(index, moved.size); });
+    savedQueue.slice(0, prefixLength).forEach((id, index) => { if (exists(id)) moved.set(index, moved.size); });
     for (const attempt of positions.attempts) {
       const index = moved.get(attempt.index);
       if (index === undefined) continue;
       this.sessionAttempts.set(index, { id: attempt.id, grade: attempt.grade });
-      this.session.restoredAttempts.add(index);
     }
-    this.session.restoredFrontier = savedQueue.slice(0, positions.frontier).filter(exists).length;
+    for (const position of positions.rated ?? positions.attempts.map(({ index }) => index)) {
+      const index = moved.get(position);
+      if (index === undefined) continue;
+      this.session.restoredAttempts.add(index);
+      this.session.ratedPositions.add(index);
+    }
+    const frontier = savedQueue.slice(0, Math.min(positions.frontier, prefixLength)).filter(exists).length;
+    const resumeFrontier = workspace || positions.resumeUpdatedAt === saved.updatedAt ? 0
+      : savedQueue.slice(0, this.staleLockEnd(saved, positions)).filter(exists).length;
+    this.session.restoredFrontier = Math.max(frontier, workspace ? workspace.queueIndex : resumeFrontier);
     return true;
+  }
+
+  /**
+   * 이 기기의 위치 기록 뒤에 다른 기기가 이어서 저장한 경우, 잠가야 할 위치의 끝(저장된 큐 기준, 이 위치 앞까지 잠금).
+   * 그 기기가 지나온 위치와, 기록 뒤에 평가된 이번 세션 문제의 첫 위치까지 잠근다. 더 많이 잠그는 쪽이 안전하다.
+   */
+  private staleLockEnd(saved: StudyResume, positions: StudySessionPositions): number {
+    const summary = saved.sessionSummary;
+    let end = saved.queueIndex;
+    if (!summary) return end;
+    const recordedAt = Date.parse(positions.resumeUpdatedAt ?? "");
+    const since = Number.isFinite(recordedAt) ? recordedAt : summary.startedAt;
+    const covered = Math.max(positions.frontier, ...(positions.rated ?? positions.attempts.map(({ index }) => index)).map(index => index + 1));
+    const graded = new Set(summary.grades.map(({ id }) => id));
+    const seen = new Set<string>();
+    for (let position = covered; position < saved.queue.length; position += 1) {
+      const id = saved.queue[position]!;
+      if (seen.has(id) || !graded.has(id)) continue;
+      seen.add(id);
+      const reviewedAt = Date.parse(this.plugin.store.getReview(id)?.history.at(-1)?.review ?? "");
+      if (Number.isFinite(reviewedAt) && reviewedAt > since) end = Math.max(end, position + 1);
+    }
+    return end;
   }
 
   private restoreCommittedSessionGrade(id: string | undefined, index?: number): void {
@@ -1504,7 +1554,7 @@ export class MiaStudyView extends ItemView {
     // 다시 열기 전에 평가했거나 지나온 위치는 평가 전 상태가 없어 대체할 수 없으므로, 나중 평가가 있을 때처럼 막는다.
     const lockedBeforeReopen = this.lockedBeforeReopen(this.queueIndex);
     const hasLaterAttempt = lockedBeforeReopen
-      || [...this.sessionAttempts].some(([index, attempt]) => index > this.queueIndex && attempt.id === question.id);
+      || this.session.ratedIndices().some(index => index > this.queueIndex && this.queue[index] === question.id);
     const scheduler = this.plugin.fsrs;
     const previewAt = new Date();
     for (const preview of scheduler.preview(baseline, previewAt, question.id)) {
@@ -1622,8 +1672,8 @@ export class MiaStudyView extends ItemView {
     if (this.focusedReview && this.queueIndex < Math.min(this.sessionSeed.length, this.queue.length)) return null;
     const scope = [...new Set([...this.sessionSeed, ...this.queue])].filter((id) => this.plugin.index.questionById(id));
     const plan = planLearningQueue(this.queue, this.queueIndex, scope, this.plugin.store.reviews, this.sessionSkipped, new Date(), this.plugin.store.settings.studyManagement.learnAheadMinutes * 60_000);
-    // Revisiting history must not shift the positions of recorded attempts.
-    if (this.queueIndex >= this.session.restoredFrontier && ![...this.sessionAttempts.keys()].some((index) => index >= this.queueIndex)) this.queue = plan.queue;
+    // 이전 문제를 다시 보는 동안 평가한 위치가 밀리지 않게 한다.
+    if (this.queueIndex >= this.session.restoredFrontier && !this.session.ratedIndices().some(index => index >= this.queueIndex)) this.queue = plan.queue;
     return plan.nextDue;
   }
 
@@ -1634,7 +1684,7 @@ export class MiaStudyView extends ItemView {
 
   /** 이번 세션에서 이 위치를 평가했는지. 위치 기록이 없는 옛 기록에서는 다시 열 때 지나온 위치를 평가한 것으로 본다. */
   private ratedAt(index: number): boolean {
-    return this.sessionAttempts.has(index) || index < this.session.restoredFrontier;
+    return this.session.isRatedPosition(index) || index < this.session.restoredFrontier;
   }
 
   private clearAnswerInterval(): void {

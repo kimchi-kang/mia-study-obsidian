@@ -7,7 +7,10 @@ export interface LastRatedSnapshot {
   queueIndex: number;
   queueBefore: string[];
   savedState: QuestionReviewState;
+  gradeBefore?: StudyGrade;
 }
+
+type SessionAttempt = { id: string; grade: StudyGrade };
 
 export class StudySessionState {
   queue: string[] = [];
@@ -17,7 +20,13 @@ export class StudySessionState {
   sessionSeed: string[] = [];
   sessionStartedAt: number;
   sessionBaselines = new Map<number, QuestionReviewState | undefined>();
-  sessionAttempts = new Map<number, { id: string; grade: StudyGrade }>();
+  /**
+   * 이번 세션에서 평가된 적이 있는 큐 위치. 다른 기기 기록이 들어와 등급·평가 전 상태를 잊어도 위치 사실은 남긴다.
+   */
+  readonly ratedPositions = new Set<number>();
+  sessionAttempts = new Map<number, SessionAttempt>();
+  /** 위치별로 그 위치를 처음 평가하기 직전의 세션 등급. 취소하면 이 값으로 되돌린다. */
+  private readonly gradesBeforePosition = new Map<number, StudyGrade | undefined>();
   sessionGrades = new Map<string, StudyGrade>();
   sessionSkipped = new Set<string>();
   /**
@@ -45,6 +54,8 @@ export class StudySessionState {
     this.sessionSavedStates.clear();
     this.sessionBaselines.clear();
     this.sessionAttempts.clear();
+    this.ratedPositions.clear();
+    this.gradesBeforePosition.clear();
     this.recallDrafts.clear();
     this.sessionGrades.clear();
     this.sessionSkipped.clear();
@@ -54,8 +65,17 @@ export class StudySessionState {
     this.editedSessionQuestion = null;
   }
 
+  /** 이번 세션에서 평가한 위치 전체(등급을 아는 위치와 등급을 잊은 위치). */
+  ratedIndices(): number[] {
+    return [...new Set([...this.ratedPositions, ...this.sessionAttempts.keys()])];
+  }
+
+  isRatedPosition(index: number): boolean {
+    return this.ratedPositions.has(index) || this.sessionAttempts.has(index);
+  }
+
   reviewingHistory(): boolean {
-    return this.queueIndex + 1 < this.restoredFrontier || [...this.sessionAttempts.keys()].some(index => index > this.queueIndex);
+    return this.queueIndex + 1 < this.restoredFrontier || this.ratedIndices().some(index => index > this.queueIndex);
   }
 
   answerVisibleAt(index: number): boolean {
@@ -78,10 +98,14 @@ export class StudySessionState {
     if (!this.sessionBaselines.has(index)) this.sessionBaselines.set(index, baseline);
     this.sessionSavedStates.set(id, state);
     this.changedGradedAnswers.delete(id);
+    // 같은 위치를 다시 평가해도 취소는 그 위치의 첫 평가 전으로 돌아가므로, 등급도 첫 평가 전 값을 남긴다.
+    if (!this.gradesBeforePosition.has(index)) this.gradesBeforePosition.set(index, this.sessionGrades.get(id));
+    const gradeBefore = this.gradesBeforePosition.get(index);
     this.sessionGrades.set(id, grade);
     this.sessionAttempts.set(index, { id, grade });
+    this.ratedPositions.add(index);
     this.sessionSkipped.delete(id);
-    this.lastRated = { id, queueIndex: index, queueBefore, savedState: state };
+    this.lastRated = { id, queueIndex: index, queueBefore, savedState: state, ...(gradeBefore === undefined ? {} : { gradeBefore }) };
     this.queueIndex = index + 1;
   }
 
@@ -98,13 +122,17 @@ export class StudySessionState {
 
     this.sessionBaselines.delete(queueIndex);
     this.sessionAttempts.delete(queueIndex);
-    this.sessionGrades.delete(id);
+    this.ratedPositions.delete(queueIndex);
+    this.gradesBeforePosition.delete(queueIndex);
+    let previousGrade = snapshot.gradeBefore;
     let latestIndex = -Infinity;
     for (const [index, attempt] of this.sessionAttempts) {
       if (attempt.id !== id || index <= latestIndex) continue;
       latestIndex = index;
-      this.sessionGrades.set(id, attempt.grade);
+      previousGrade = attempt.grade;
     }
+    if (previousGrade === undefined) this.sessionGrades.delete(id);
+    else this.sessionGrades.set(id, previousGrade);
     this.sessionSkipped.delete(id);
     this.queueIndex = queueIndex;
     this.queue = queueBefore;
@@ -116,8 +144,10 @@ export class StudySessionState {
       if (JSON.stringify(saved) === JSON.stringify(current(id))) continue;
       for (const [index, attempt] of this.sessionAttempts) {
         if (attempt.id !== id) continue;
+        this.ratedPositions.add(index);
         this.sessionAttempts.delete(index);
         this.sessionBaselines.delete(index);
+        this.restoredAttempts.add(index);
       }
       this.sessionSavedStates.delete(id);
       this.sessionGrades.delete(id);

@@ -22,6 +22,8 @@ export interface StudySessionPositions {
   queue: string[];
   attempts: { index: number; id: string; grade: StudyGrade }[];
   frontier: number;
+  rated?: number[];
+  resumeUpdatedAt?: string;
 }
 
 /** 위치·문제·평가가 큐와 하나라도 어긋나면 기록 전체를 버린다. */
@@ -43,7 +45,17 @@ export function parseSessionPositions(value: unknown): StudySessionPositions | n
     positions.add(item.index);
     attempts.push({ index: item.index, id: item.id, grade: item.grade });
   }
-  return { startedAt: raw.startedAt, queue: [...queue], attempts, frontier: raw.frontier };
+  const record: StudySessionPositions = { startedAt: raw.startedAt, queue: [...queue], attempts, frontier: raw.frontier };
+  if (Array.isArray(raw.rated)) {
+    const rated = new Set<number>(raw.rated);
+    const indices = [...rated];
+    if (indices.every(index => Number.isInteger(index) && index >= 0 && index < queue.length)
+      && attempts.every(({ index }) => rated.has(index))) record.rated = indices;
+  }
+  if (typeof raw.resumeUpdatedAt === "string" && Number.isFinite(Date.parse(raw.resumeUpdatedAt))) {
+    record.resumeUpdatedAt = raw.resumeUpdatedAt;
+  }
+  return record;
 }
 
 export interface StudyAppearance extends Partial<AutoAdvanceSettings> {
