@@ -75,6 +75,7 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
   private legacyResumePath = "";
   private portableSyncKey = "";
   private startupDiagnostics: StartupDiagnostics | null = null;
+  private loadStartedAt = 0;
   private unloadRequested = false;
   // Services read app/store/index from the plugin on each call, so they work
   // whether those are set by Obsidian before load or assigned later.
@@ -87,6 +88,7 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
   private nightMode: NightModeController | null = null;
 
   async onload(): Promise<void> {
+    this.loadStartedAt = Date.now();
     this.unloadRequested = false;
     this.startupDiagnostics = new StartupDiagnostics(this.app, this.manifest.version);
     this.startupDiagnostics.record("starting");
@@ -171,7 +173,7 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     for (const warning of this.store.loadWarnings) new Notice(`Major Study: ${warning}`);
     this.refreshFsrs();
     this.register(this.store.subscribe(() => this.refreshFsrs()));
-    this.index = new QuestionIndex(this.app, () => this.store.settings.sourceRoots, () => this.managedRoot);
+    this.index = new QuestionIndex(this.app, () => this.store.settings.sourceRoots, () => this.managedRoot, () => [this.store.settings.keywordFolder]);
 
     this.registerView(MIA_VIEW_TYPE, (leaf) => new MiaStudyView(leaf, this));
     this.watchPhoneNavbar();
@@ -216,9 +218,13 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     this.app.workspace.onLayoutReady(() => {
       void (async () => {
         if (this.unloadRequested) return;
+        const indexStartedAt = Date.now();
         await this.index.start();
         if (this.unloadRequested) return;
+        const indexReadyAt = Date.now();
+        this.startupDiagnostics?.recordIndexReady(indexReadyAt - indexStartedAt, this.index.lastRebuildFileCount, indexReadyAt - this.loadStartedAt);
         await this.syncAllSubjectNotes(false);
+        this.startupDiagnostics?.recordSubjectSync(Date.now() - indexReadyAt);
       })().catch((error) => {
         new Notice(`Major Study 초기 동기화 실패: ${error instanceof Error ? error.message : String(error)}`);
       });

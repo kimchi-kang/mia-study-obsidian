@@ -10,6 +10,22 @@ function inSourceRoots(path: string, roots: string[]): boolean {
   });
 }
 
+function normalizeRoot(root: string): string {
+  return root.replaceAll("\\", "/").replace(/^\/+|\/+$/g, "");
+}
+
+/**
+ * 문제를 찾을 노트인지 판단한다. 키워드 폴더처럼 문제가 들어가지 않는 폴더는 건너뛰어
+ * 시작할 때 읽는 노트 수를 줄인다. 단, 제외 폴더가 문제 폴더와 같거나 그 위 폴더면 제외하지 않는다.
+ */
+function isIndexedPath(path: string, roots: string[], excluded: string[]): boolean {
+  if (!inSourceRoots(path, roots)) return false;
+  const normalizedRoots = roots.map(normalizeRoot);
+  return !excluded.map(normalizeRoot).some((folder) => folder !== ""
+    && !normalizedRoots.some((root) => root === folder || root.startsWith(`${folder}/`))
+    && (path === folder || path.startsWith(`${folder}/`)));
+}
+
 function subjectForPath(path: string, roots: string[]): string | undefined {
   const normalizedPath = path.replaceAll("\\", "/");
   const matchingRoot = roots
@@ -48,6 +64,8 @@ export interface CrossFileDuplicateSummary {
 }
 
 const MAX_NAMED_DUPLICATE_FILES = 3;
+/** 보관함 이벤트로 바뀐 파일들의 화면 알림을 모으는 시간(ms). */
+const DEFERRED_NOTIFY_MS = 300;
 
 function otherFilesLabel(paths: string[]): string {
   const shown = paths.slice(0, MAX_NAMED_DUPLICATE_FILES).join(", ");
@@ -68,6 +86,9 @@ export class QuestionIndex {
   private eventRefs: EventRef[] = [];
   private startPromise: Promise<void> | undefined;
   private refreshTimers = new Map<string, number>();
+  /** 동기화로 여러 파일이 몰릴 때 화면 알림을 한 번으로 모으는 타이머. */
+  private notifyTimer: number | undefined;
+  private lastRebuildFiles = 0;
   private revision = 0;
   private rebuildRevision = 0;
   private lifetime = 0;
@@ -77,7 +98,12 @@ export class QuestionIndex {
     private readonly app: App,
     private readonly getSourceRoots: () => string[],
     private readonly getManagedRoot?: () => string,
+    private readonly getExcludedRoots: () => string[] = () => [],
   ) {}
+
+  private isIndexed(path: string): boolean {
+    return isIndexedPath(path, this.getSourceRoots(), this.getExcludedRoots());
+  }
 
   start(): Promise<void> {
     if (this.startPromise) return this.startPromise;
@@ -106,13 +132,14 @@ export class QuestionIndex {
     this.eventRefs = [];
     for (const timer of this.refreshTimers.values()) window.clearTimeout(timer);
     this.refreshTimers.clear();
+    this.cancelDeferredNotify();
   }
 
   async rebuild(): Promise<void> {
     const rebuildRevision = ++this.rebuildRevision;
     const revision = ++this.revision;
     const lifetime = this.lifetime;
-    const files = this.app.vault.getMarkdownFiles().filter((file) => inSourceRoots(file.path, this.getSourceRoots()));
+    const files = this.app.vault.getMarkdownFiles().filter((file) => this.isIndexed(file.path));
     // Track even unread files so a folder deletion can invalidate their results.
     for (const file of files) this.pathRevisions.set(file.path, revision);
     const parsed = await Promise.all(files.map(async (file) => this.parse(file)));
@@ -121,10 +148,16 @@ export class QuestionIndex {
       if ((this.pathRevisions.get(path) ?? 0) <= revision) this.byFile.delete(path);
     }
     for (const item of parsed) {
-      if ((this.pathRevisions.get(item.filePath) ?? 0) <= revision && inSourceRoots(item.filePath, this.getSourceRoots())) this.byFile.set(item.filePath, item);
+      if ((this.pathRevisions.get(item.filePath) ?? 0) <= revision && this.isIndexed(item.filePath)) this.byFile.set(item.filePath, item);
     }
+    this.lastRebuildFiles = files.length;
     this.initialized = true;
     this.emit();
+  }
+
+  /** 마지막 전체 색인에서 읽은 노트 수(시작 소요 시간 표시용). */
+  get lastRebuildFileCount(): number {
+    return this.lastRebuildFiles;
   }
 
   get isReady(): boolean {
@@ -167,9 +200,13 @@ export class QuestionIndex {
     return () => this.listeners.delete(listener);
   }
 
-  async refreshFile(file: TFile): Promise<void> {
+  /**
+   * 파일 하나를 다시 읽는다. deferNotify면 결과는 바로 반영하되 구독자 알림은
+   * 잠시 모아 한 번만 보낸다(보관함 이벤트로 여러 파일이 한꺼번에 들어올 때).
+   */
+  async refreshFile(file: TFile, deferNotify = false): Promise<void> {
     const path = file.path;
-    if (file.extension !== "md" || !inSourceRoots(path, this.getSourceRoots())) {
+    if (file.extension !== "md" || !this.isIndexed(path)) {
       this.remove(path);
       return;
     }
@@ -177,9 +214,10 @@ export class QuestionIndex {
     const lifetime = this.lifetime;
     this.pathRevisions.set(path, revision);
     const parsed = await this.parse(file);
-    if (lifetime !== this.lifetime || this.pathRevisions.get(path) !== revision || file.path !== path || !inSourceRoots(path, this.getSourceRoots())) return;
+    if (lifetime !== this.lifetime || this.pathRevisions.get(path) !== revision || file.path !== path || !this.isIndexed(path)) return;
     this.byFile.set(path, parsed);
-    this.emit();
+    if (deferNotify) this.deferNotify();
+    else this.emit();
   }
 
   private get snapshot(): NonNullable<QuestionIndex["cachedSnapshot"]> {
@@ -258,7 +296,7 @@ export class QuestionIndex {
     if (previous !== undefined) window.clearTimeout(previous);
     this.refreshTimers.set(file.path, window.setTimeout(() => {
       this.refreshTimers.delete(file.path);
-      void this.refreshFile(markdownFile);
+      void this.refreshFile(markdownFile, true);
     }, 150));
   }
 
@@ -279,9 +317,25 @@ export class QuestionIndex {
   }
 
   private emit(): void {
+    this.cancelDeferredNotify();
     this.cachedSnapshot = undefined;
     for (const listener of this.listeners) listener();
   }
+
+  private deferNotify(): void {
+    this.cachedSnapshot = undefined;
+    if (this.notifyTimer !== undefined) return;
+    this.notifyTimer = window.setTimeout(() => {
+      this.notifyTimer = undefined;
+      this.emit();
+    }, DEFERRED_NOTIFY_MS);
+  }
+
+  private cancelDeferredNotify(): void {
+    if (this.notifyTimer === undefined) return;
+    window.clearTimeout(this.notifyTimer);
+    this.notifyTimer = undefined;
+  }
 }
 
-export const QuestionIndexInternals = { inSourceRoots, subjectForPath, uniqueRegisteredQuestions };
+export const QuestionIndexInternals = { inSourceRoots, isIndexedPath, subjectForPath, uniqueRegisteredQuestions };
