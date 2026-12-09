@@ -1,6 +1,8 @@
 # MIA Study 현재 작업·검증·배포 상태
 
-2026-12-09 KST. **현재 정식 배포는 1.11.15**입니다. 2423c80: study-view 학습 레이아웃의 aria-label("질문과 정답 영역")을 Obsidian이 마우스 툴팁으로 띄우던 문제 — root에 mia-sr-only 숨은 제목(id에 모듈 번호)을 두고 layout에 role=region + aria-labelledby. 숨은 제목을 layout 안에 넣으면 study-session 테스트(layout 첫 자식이 카드)가 깨져 layout 앞에 둠. 하네스 재생성. FSRS·저장 형식·기존 기대값 변경 없음. verify:full 2,767 통과. 실제 Obsidian 데스크톱에서 툴팁 사라짐 확인. 미확인: 화면 낭독기.
+2026-12-09 KST. **현재 정식 배포는 1.11.16**입니다. 4ba48f8: core/learning-queue planLearningQueue — 반복 단계 문제를 LEARNING_RUN_BEFORE_OTHER(2)개 연달아 보였으면(보일 당시 history 상태로 판정, 건너뜀은 연속을 끊음) 남은 비학습 문제 하나를 앞에 끼움. 미완료 세션에서 넘어온 기한 지난 학습 카드가 새 문제를 모두 밀어내던 원인. study-view 이어하기·작업 공간 복원: 세션 평가 위치(StudySessionPositions)를 기기 로컬 저장소(mia-study:session-positions:<경로>)에만 저장해 ←→ 시 평가한 문제가 건너뜀 처리되어 반복 단계에서 빠지던 문제 수정, 기록 없으면 restoredFrontier(지나온 위치)를 평가로 간주. 다시 열기 전 위치는 재평가·자동 평가 차단. ui-state·Sync·data.json 형식 불변, FSRS·기존 기대값 변경 없음. 새 테스트 tests/study-resume-mixing.test.js 외. verify:full 2,776 통과. 실제 Obsidian 시험용 보관함에서 섞기·재시작 이어하기 확인. 미확인: 휴대폰, 두 기기 번갈아 이어하기 섞기 순서.
+
+2026-12-09 KST. **당시 정식 배포 1.11.15**입니다. 2423c80: study-view 학습 레이아웃의 aria-label("질문과 정답 영역")을 Obsidian이 마우스 툴팁으로 띄우던 문제 — root에 mia-sr-only 숨은 제목(id에 모듈 번호)을 두고 layout에 role=region + aria-labelledby. 숨은 제목을 layout 안에 넣으면 study-session 테스트(layout 첫 자식이 카드)가 깨져 layout 앞에 둠. 하네스 재생성. FSRS·저장 형식·기존 기대값 변경 없음. verify:full 2,767 통과. 실제 Obsidian 데스크톱에서 툴팁 사라짐 확인. 미확인: 화면 낭독기.
 
 2026-12-08 KST. **당시 정식 배포 1.11.14**입니다. e16e341(외부 제안 검토 후 수정): core/interview-queue speakableMarkdown에 LEADING_QUESTION_NUMBER 단계 추가(코드 펜스 처리 뒤·수식 변환 전, 기존 단계 순서 유지). 줄 앞 >·#·목록 기호는 보존 그룹으로 건너뛰고 Q번호만 제거, 번호 뒤 구분 기호(. ) ] : ：)가 있을 때만 — 제안 원안의 공백 구분은 "Q3 사분위수"·"Q1 과 Q3"·"Q1-Q3"를 잘라 기각. 제안의 $Q_1$ 근거는 사실과 다름(첨자는 이미 "수식"). 새 테스트 2개. FSRS·저장 형식·기존 기대값 변경 없음. verify:full 2,767 통과. 미확인: 실제 음성 낭독.
 
