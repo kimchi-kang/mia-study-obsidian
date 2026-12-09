@@ -1,6 +1,8 @@
 # MIA Study 현재 작업·검증·배포 상태
 
-2026-12-08 KST. **현재 정식 배포는 1.11.14**입니다. e16e341(외부 제안 검토 후 수정): core/interview-queue speakableMarkdown에 LEADING_QUESTION_NUMBER 단계 추가(코드 펜스 처리 뒤·수식 변환 전, 기존 단계 순서 유지). 줄 앞 >·#·목록 기호는 보존 그룹으로 건너뛰고 Q번호만 제거, 번호 뒤 구분 기호(. ) ] : ：)가 있을 때만 — 제안 원안의 공백 구분은 "Q3 사분위수"·"Q1 과 Q3"·"Q1-Q3"를 잘라 기각. 제안의 $Q_1$ 근거는 사실과 다름(첨자는 이미 "수식"). 새 테스트 2개. FSRS·저장 형식·기존 기대값 변경 없음. verify:full 2,767 통과. 미확인: 실제 음성 낭독.
+2026-12-09 KST. **현재 정식 배포는 1.11.15**입니다. 2423c80: study-view 학습 레이아웃의 aria-label("질문과 정답 영역")을 Obsidian이 마우스 툴팁으로 띄우던 문제 — root에 mia-sr-only 숨은 제목(id에 모듈 번호)을 두고 layout에 role=region + aria-labelledby. 숨은 제목을 layout 안에 넣으면 study-session 테스트(layout 첫 자식이 카드)가 깨져 layout 앞에 둠. 하네스 재생성. FSRS·저장 형식·기존 기대값 변경 없음. verify:full 2,767 통과. 실제 Obsidian 데스크톱에서 툴팁 사라짐 확인. 미확인: 화면 낭독기.
+
+2026-12-08 KST. **당시 정식 배포 1.11.14**입니다. e16e341(외부 제안 검토 후 수정): core/interview-queue speakableMarkdown에 LEADING_QUESTION_NUMBER 단계 추가(코드 펜스 처리 뒤·수식 변환 전, 기존 단계 순서 유지). 줄 앞 >·#·목록 기호는 보존 그룹으로 건너뛰고 Q번호만 제거, 번호 뒤 구분 기호(. ) ] : ：)가 있을 때만 — 제안 원안의 공백 구분은 "Q3 사분위수"·"Q1 과 Q3"·"Q1-Q3"를 잘라 기각. 제안의 $Q_1$ 근거는 사실과 다름(첨자는 이미 "수식"). 새 테스트 2개. FSRS·저장 형식·기존 기대값 변경 없음. verify:full 2,767 통과. 미확인: 실제 음성 낭독.
 
 2026-12-08 KST. **당시 정식 배포 1.11.13**입니다. 440450d(외부 리뷰 지적 3건 확인 후 수정): study-view 평가 저장 직후 answerVisible을 session.answerVisibleAt(queueIndex)로 — 이전 카드 재평가 시 recordRating이 이미 평가한 다음 칸으로 넘기는데 recall 모드에서 정답이 접히던 버그(재현 테스트 고치기 전 실패 확인). core/keyword-note readKeywordDisplayMeaning이 meaningSection 사용(코드 펜스 안 ## 의미 무시, \r\n 처리). architecture.test services 규칙에 Notice 금지 추가. 새 테스트 2개 + 서비스 파일별 규칙. FSRS·저장 형식·기존 기대값 변경 없음. verify:full 2,765 통과. 미확인: 1.11.13 실제 화면. 리뷰 보류: question-list-page SessionEditTarget 배너 분기 잔존(동작 영향 없음).
 
