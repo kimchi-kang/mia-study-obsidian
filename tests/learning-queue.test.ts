@@ -135,4 +135,18 @@ describe("planLearningQueue keeps skipped questions ahead", () => {
     const plan = planLearningQueue(["a", "b", "c"], 1, ["a", "b", "c"], {}, new Set(["c"]), new Date(), 20 * 60_000);
     expect(plan.queue).toEqual(["a", "b", "c"]);
   });
+
+  it("반복 단계 문제를 두 개 연달아 보여 주면 다른 문제를 끼우되, 하루 이상 간격의 반복 문제는 고르지 않는다", () => {
+    const shown = (id: string) => fsrs.rate(fsrs.rate(undefined, Rating.Again, start, id), Rating.Again, new Date(start.getTime() + 60_000), id);
+    const at = new Date(start.getTime() + 10 * 60_000);
+    const fixed = new FsrsService({ targetRetention: 0.9, maximumIntervalDays: 36500, gradeIntervalsMinutes: { 1: 1440 } });
+    const reviews = { a: shown("a"), b: shown("b"), c: shown("c"), longStep: fixed.rate(undefined, Rating.Again, start, "longStep") };
+    expect(reviews.longStep.card.state).toBe(State.Learning);
+    const queue = ["a", "b", "longStep", "new"];
+    expect(planLearningQueue(queue, 2, ["a", "b", "c", "longStep", "new"], reviews, none, at).queue)
+      .toEqual(["a", "b", "new", "a", "b", "c", "longStep"]);
+    // 연달아 나온 반복이 하나뿐이면 시간이 된 반복 문제를 먼저 보여 준다.
+    expect(planLearningQueue(["new0", "b", "longStep", "new"], 2, ["b", "c", "longStep", "new", "new0"], reviews, none, at).queue.slice(2, 3))
+      .toEqual(["b"]);
+  });
 });

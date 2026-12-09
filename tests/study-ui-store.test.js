@@ -185,3 +185,22 @@ it("round-trips optional session summaries and ignores malformed summaries witho
   }
   expect(parseStudyResume(saved)).toEqual(saved);
 });
+
+it("평가 위치 기록은 큐와 맞을 때만 읽고, 같은 세션(시작 시각·큐)일 때만 돌려준다", async () => {
+  const { parseSessionPositions } = await import("../src/services/study-ui-store");
+  const ok = { version: 1, startedAt: 5, queue: ["one", "two", "one"], frontier: 1, attempts: [{ index: 0, id: "one", grade: 1 }, { index: 2, id: "one", grade: 3 }] };
+  expect(parseSessionPositions(ok)).toEqual({ startedAt: 5, queue: ok.queue, frontier: 1, attempts: ok.attempts });
+  for (const patch of [
+    { attempts: [{ index: 1, id: "one", grade: 1 }] }, { attempts: [{ index: 3, id: "one", grade: 1 }] },
+    { attempts: [{ index: 0, id: "one", grade: 1 }, { index: 0, id: "one", grade: 2 }] }, { attempts: [{ index: 0, id: "one", grade: 5 }] },
+    { frontier: 4 }, { frontier: -1 }, { version: 2 }, { queue: [] , attempts: [{ index: 0, id: "one", grade: 1 }] },
+  ]) expect(parseSessionPositions({ ...ok, ...patch })).toBeNull();
+  const { store, local } = device();
+  store.saveSessionPositions({ startedAt: 5, queue: ok.queue, frontier: 1, attempts: ok.attempts });
+  expect([...local.keys()]).toEqual(["mia-study:session-positions:plugin/ui-state.json"]);
+  expect(store.sessionPositions(5, ok.queue)).toMatchObject({ frontier: 1 });
+  expect(store.sessionPositions(6, ok.queue)).toBeNull();
+  expect(store.sessionPositions(5, ["one", "two"])).toBeNull();
+  store.saveSessionPositions(null);
+  expect(store.sessionPositions(5, ok.queue)).toBeNull();
+});

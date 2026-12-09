@@ -12,6 +12,40 @@ export interface StudySessionSummary {
   grades: { id: string; grade: StudyGrade }[];
 }
 
+/**
+ * 이번 세션에서 평가한 큐 위치와, 위치를 모르는 채 다시 열었을 때 이미 지나온 경계.
+ * 다시 열어도 어느 위치를 평가했는지 알아야 이전·다음으로 오갈 때 평가한 문제가 '건너뜀'이 되지 않는다.
+ * 이어하기 파일·범용 Sync 파일 형식을 바꾸지 않도록 기기 로컬 저장소에만 둔다.
+ */
+export interface StudySessionPositions {
+  startedAt: number;
+  queue: string[];
+  attempts: { index: number; id: string; grade: StudyGrade }[];
+  frontier: number;
+}
+
+/** 위치·문제·평가가 큐와 하나라도 어긋나면 기록 전체를 버린다. */
+export function parseSessionPositions(value: unknown): StudySessionPositions | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  if (raw.version !== 1 || typeof raw.startedAt !== "number" || !Number.isFinite(raw.startedAt) || !Array.isArray(raw.queue)
+    || !raw.queue.every((id) => typeof id === "string" && id.length > 0) || !Array.isArray(raw.attempts)) return null;
+  const queue = raw.queue as string[];
+  if (typeof raw.frontier !== "number" || !Number.isInteger(raw.frontier) || raw.frontier < 0 || raw.frontier > queue.length) return null;
+  const attempts: StudySessionPositions["attempts"] = [];
+  const positions = new Set<number>();
+  for (const entry of raw.attempts) {
+    if (!entry || typeof entry !== "object") return null;
+    const item = entry as Record<string, unknown>;
+    if (typeof item.index !== "number" || !Number.isInteger(item.index) || item.index < 0 || item.index >= queue.length
+      || positions.has(item.index) || typeof item.id !== "string" || queue[item.index] !== item.id
+      || (item.grade !== 1 && item.grade !== 2 && item.grade !== 3 && item.grade !== 4)) return null;
+    positions.add(item.index);
+    attempts.push({ index: item.index, id: item.id, grade: item.grade });
+  }
+  return { startedAt: raw.startedAt, queue: [...queue], attempts, frontier: raw.frontier };
+}
+
 export interface StudyAppearance extends Partial<AutoAdvanceSettings> {
   size: "small" | "medium" | "large";
   density: "compact" | "detailed";
@@ -139,6 +173,7 @@ export class StudyUiStore {
   private readonly interviewPreferenceKey: string;
   private readonly nightPreferenceKey: string;
   private readonly featureKey: string;
+  private readonly positionsKey: string;
   private readonly sharedWrites: ResumeWrites;
 
   private readonly adapter: Pick<DataAdapter, "exists" | "read" | "write">;
@@ -154,6 +189,7 @@ export class StudyUiStore {
     this.nightPreferenceKey = `mia-study:night:${localPath}`;
     this.featureKey = `mia-study:features:${localPath}`;
     this.resumeKey = `mia-study:resume-checkpoint:${localPath}`;
+    this.positionsKey = `mia-study:session-positions:${localPath}`;
     this.currentAppearance = parseStudyAppearance(app.loadLocalStorage(this.preferenceKey));
   }
   get resume(): StudyResume | null { return this.currentResume ? structuredClone(this.currentResume) : null; }
@@ -285,6 +321,21 @@ export class StudyUiStore {
 
   saveExportFormat(format: SubjectExportFormat): void {
     this.app.saveLocalStorage(this.exportFormatKey, format);
+  }
+
+  /** 같은 세션(시작 시각·큐가 같음)의 평가 위치 기록만 돌려준다. 읽지 못하면 null. */
+  sessionPositions(startedAt: number, queue: readonly string[]): StudySessionPositions | null {
+    let record: StudySessionPositions | null;
+    try { record = parseSessionPositions(this.app.loadLocalStorage(this.positionsKey)); }
+    catch { return null; }
+    if (!record || record.startedAt !== startedAt || record.queue.length !== queue.length
+      || record.queue.some((id, index) => id !== queue[index])) return null;
+    return record;
+  }
+
+  saveSessionPositions(record: StudySessionPositions | null): void {
+    try { this.app.saveLocalStorage(this.positionsKey, record ? { version: 1, ...record } : null); }
+    catch { /* 기기 저장소에 쓰지 못하면 다시 열 때 지나온 위치를 평가한 것으로 보는 처리로 대신한다. */ }
   }
 
   saveInterviewPreferences(preferences: InterviewPreferences): void {

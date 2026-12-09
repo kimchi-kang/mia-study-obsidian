@@ -20,6 +20,15 @@ export class StudySessionState {
   sessionAttempts = new Map<number, { id: string; grade: StudyGrade }>();
   sessionGrades = new Map<string, StudyGrade>();
   sessionSkipped = new Set<string>();
+  /**
+   * 이어하기 파일에서 되살린 평가 위치. 평가 전 상태(기준선)는 저장하지 않으므로 이 위치는 다시 평가하지 않는다.
+   */
+  readonly restoredAttempts = new Set<number>();
+  /**
+   * 위치 기록이 없는 옛 이어하기 기록을 열었을 때, 다시 열 때 이미 지나온 위치 수.
+   * 이 앞 위치는 평가했는지 알 수 없으므로 평가한 것으로 보아 반복 단계에서 빠지지 않게 한다.
+   */
+  restoredFrontier = 0;
   sessionSavedStates = new Map<string, QuestionReviewState>();
   /** 백지 인출 초안은 카드 위치별로 메모리에만 둔다. */
   readonly recallDrafts = new Map<string, string>();
@@ -39,12 +48,14 @@ export class StudySessionState {
     this.recallDrafts.clear();
     this.sessionGrades.clear();
     this.sessionSkipped.clear();
+    this.restoredAttempts.clear();
+    this.restoredFrontier = 0;
     this.changedGradedAnswers.clear();
     this.editedSessionQuestion = null;
   }
 
   reviewingHistory(): boolean {
-    return [...this.sessionAttempts.keys()].some(index => index > this.queueIndex);
+    return this.queueIndex + 1 < this.restoredFrontier || [...this.sessionAttempts.keys()].some(index => index > this.queueIndex);
   }
 
   answerVisibleAt(index: number): boolean {
