@@ -37,6 +37,9 @@ import { keywordCoverage, type KeywordCoverageItem } from "../core/recall-covera
 import { foundationQuestions } from "../core/question-ladder";
 import { StudySessionState, type LastRatedSnapshot } from "../core/study-session-state";
 
+/** 학습 영역 숨은 제목의 id가 여러 창에서 겹치지 않게 하는 번호 */
+let studyLayoutLabelSeq = 0;
+
 export const MIA_VIEW_TYPE = "mia-study-view";
 
 /** 키보드·화면 읽기 프로그램으로 누르면(detail 0) 마우스 좌표가 없으므로 버튼 아래에 연다. */
@@ -1076,9 +1079,13 @@ export class MiaStudyView extends ItemView {
     const direction = studyCardDirection(lastStudyCard, this.queueIndex, id);
     // 카드가 바뀔 때만 채움을 움직인다. 동기화로 대기열 길이만 바뀐 재렌더에서는 재생하지 않는다.
     if (lastStudyCard && direction) animateProgressFill(fill, lastStudyCard.ratio, ratio);
+    // aria-label은 Obsidian이 마우스 툴팁으로 띄우므로, 숨긴 제목에 연결해 낭독용 이름만 준다.
+    const layoutLabelId = `mia-study-layout-label-${++studyLayoutLabelSeq}`;
+    root.createSpan({ text: "질문과 정답 영역", cls: "mia-sr-only", attr: { id: layoutLabelId } });
     const layout = root.createDiv({ cls: "mia-study-layout" });
     layout.tabIndex = 0;
-    layout.setAttr("aria-label", "질문과 정답 영역");
+    layout.setAttr("role", "region");
+    layout.setAttr("aria-labelledby", layoutLabelId);
     const card = layout.createDiv({ cls: "mia-study-card" });
     if (direction) card.addClass(`mia-card-enter-${direction}`);
     const currentCard = { index: this.queueIndex, id, ratio };
