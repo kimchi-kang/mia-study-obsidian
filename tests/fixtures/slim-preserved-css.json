@@ -4468,5 +4468,82 @@
         false
       ]
     ]
+  },
+  {
+    "context": [],
+    "selector": ".is-tablet :is(.modal.mia-detail-modal, .mia-detail-panel) .mia-detail-related-row",
+    "declarations": [
+      [
+        "box-sizing",
+        "border-box",
+        false
+      ],
+      [
+        "display",
+        "grid",
+        false
+      ],
+      [
+        "grid-template-columns",
+        "minmax(0, 1fr)",
+        false
+      ],
+      [
+        "gap",
+        "2px",
+        false
+      ],
+      [
+        "width",
+        "100%",
+        false
+      ],
+      [
+        "min-height",
+        "44px",
+        false
+      ],
+      [
+        "height",
+        "auto",
+        false
+      ],
+      [
+        "padding",
+        "8px 10px",
+        false
+      ],
+      [
+        "text-align",
+        "start",
+        false
+      ],
+      [
+        "white-space",
+        "normal",
+        false
+      ]
+    ]
+  },
+  {
+    "context": [],
+    "selector": ".is-tablet :is(.modal.mia-detail-modal, .mia-detail-panel) .mia-detail-related-row > span + span",
+    "declarations": [
+      [
+        "color",
+        "var(--mia-muted)",
+        false
+      ],
+      [
+        "font-size",
+        "0.85em",
+        false
+      ],
+      [
+        "font-weight",
+        "400",
+        false
+      ]
+    ]
   }
 ]

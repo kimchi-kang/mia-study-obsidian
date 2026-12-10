@@ -72,15 +72,19 @@
 }
 .mia-view { box-sizing: border-box; container-name: mia-view; container-type: inline-size; width: 100%; max-width: 100%; min-width: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-x: contain; }
 .mia-view > * { max-width: 100%; min-width: 0; }
-/* 휴대폰의 좁은 폭에서만 한국어 낱말이 중간에 잘리지 않게 한다. 데스크톱 줄바꿈은 그대로 둔다. */
-.is-phone :is(.mia-view, .modal[class*="mia-"]),
-.is-phone :is(.mia-view, .modal[class*="mia-"]) .mia-markdown {
+/* 휴대폰·태블릿(is-mobile)에서는 한국어 낱말이 중간에 잘리지 않게 한다. 데스크톱 줄바꿈은 그대로 둔다. */
+.is-mobile :is(.mia-view, .modal[class*="mia-"]),
+.is-mobile :is(.mia-view, .modal[class*="mia-"]) .mia-markdown {
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
-.is-phone :is(.mia-view, .modal[class*="mia-"]) :is(.mia-markdown, .mia-question-heading) pre {
+.is-mobile :is(.mia-view, .modal[class*="mia-"]) :is(.mia-markdown, .mia-question-heading) pre {
   word-break: normal;
   overflow-wrap: normal;
+}
+/* 면접 본문·키워드 설명의 코드 블록도 낱말 단위 줄바꿈에서 뺀다. overflow-wrap은 데스크톱과 같게 각 본문 규칙을 따른다. */
+.is-mobile :is(.mia-view, .modal[class*="mia-"]) :is(.mia-interview-markdown, .mia-interview-keyword-body) pre {
+  word-break: normal;
 }
 :is(.mia-view, .mia-keyboard-settings, .mia-study-management-settings, .modal:where([class*="mia-"])) :where(h1, h2, h3, h4, p, button, label, summary, .modal-title, .setting-item-name, .setting-item-description, .mia-stat span, .mia-card-label, .mia-hero-count span, .mia-subject-heading strong, .mia-progress-subject-heading strong, .mia-progress-subject-heading span):not(:where(.mia-markdown *, .mia-question-heading *)) {
   word-break: keep-all;
@@ -2344,6 +2348,24 @@ body.is-phone.mia-phone-navbar-hidden .mobile-navbar { display: none; }
   white-space: normal;
 }
 .is-phone :is(.modal.mia-detail-modal, .mia-detail-panel) .mia-detail-related-row > span + span {
+  color: var(--mia-muted);
+  font-size: 0.85em;
+  font-weight: 400;
+}
+/* 태블릿 상세 창도 폭이 좁아, 관련 질문 제목과 추천 이유가 나란히 줄바꿈되면 제목이 어디서 끝나는지 읽기 어렵다. 휴대폰처럼 위아래로 쌓는다. */
+.is-tablet :is(.modal.mia-detail-modal, .mia-detail-panel) .mia-detail-related-row {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  height: auto;
+  padding: 8px 10px;
+  text-align: start;
+  white-space: normal;
+}
+.is-tablet :is(.modal.mia-detail-modal, .mia-detail-panel) .mia-detail-related-row > span + span {
   color: var(--mia-muted);
   font-size: 0.85em;
   font-weight: 400;
