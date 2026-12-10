@@ -114,6 +114,36 @@ function shuffle<T>(items: T[], random: () => number): void {
   }
 }
 
+/**
+ * 여러 과목의 새 문제를 과목별 진도율이 같은 속도로 오르게 섞는다(제자리 변경).
+ * 과목마다 (과목 안 순번 + 시작점) / 그 과목의 남은 새 문제 수 순으로 늘어놓으므로, 몇 개에서 끊어도
+ * 과목별 개수가 남은 문제 수에 거의 비례하고, 과목 안 순서(꼬리질문이 뒤에 오는 목록 순서)는 그대로다.
+ * 정확한 비례는 아니다: 아주 짧게 끊으면(예: 남은 6·2·2개에서 2개) 큰 과목이 기대보다 하나 이상 적을 수 있다.
+ * 시작점은 출제 목록을 만들 때마다 과목별로 새로 뽑아 매번 같은 과목부터 나오지 않게 한다.
+ * 파일 하나는 후보에 남은 그 파일의 첫 새 문제 과목 묶음에 통째로 넣어, 같은 파일 안의 위→아래 순서는 바꾸지 않는다.
+ * (첫 문제를 이미 학습했거나 선택 범위에서 빠지면 묶음이 바뀔 수 있지만 파일 안 순서는 그대로다.)
+ */
+function interleaveBySubject<T extends QuestionRecord>(items: T[], random: () => number): void {
+  const fileSubject = new Map<string, string>();
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const subject = fileSubject.get(item.filePath) ?? item.subject;
+    fileSubject.set(item.filePath, subject);
+    const group = groups.get(subject);
+    if (group) group.push(item);
+    else groups.set(subject, [item]);
+  }
+  if (groups.size < 2) return;
+  const placed = [...groups.values()].flatMap((list) => {
+    const drawn = random();
+    const offset = drawn >= 0 && drawn < 1 ? drawn : 0;
+    return list.map((item, rank) => ({ item, position: (rank + offset) / list.length }));
+  });
+  // 위치가 같으면 경로가 앞선 과목을 먼저 둔다(안정 정렬).
+  placed.sort((left, right) => left.position - right.position);
+  placed.forEach(({ item }, index) => { items[index] = item; });
+}
+
 const filePathCollator = new Intl.Collator("ko", { numeric: true });
 // localeCompare(…, "ko")와 같은 비교. 정렬마다 비교 규칙을 다시 찾지 않게 하나를 공유한다.
 const headingCollator = new Intl.Collator("ko");
@@ -174,9 +204,14 @@ export function buildReviewQueue(
   due.sort((left, right) => compareDue(reviews[left.id], reviews[right.id])
     || headingCollator.compare(left.heading, right.heading));
   if (options.management?.newCardOrder === "sequential") {
-    // 새 문제는 파일 경로순, 같은 파일 안에서는 문서 위→아래 순서(안정 정렬)로 낸다.
+    // 새 문제는 과목 안에서 파일 경로순, 같은 파일 안에서는 문서 위→아래 순서(안정 정렬)로 낸다.
     // 보관함이 파일을 읽은 순서나 이름 변경에 따라 출제 순번이 바뀌지 않게 한다.
     fresh.sort((left, right) => filePathCollator.compare(left.filePath, right.filePath));
+    // 여러 과목을 함께 낼 때는 과목별 진도를 맞춰 섞는다. 일일 새 문제 상한에 걸려도
+    // 경로가 앞선 과목만 계속 나오지 않게 하고, 과목 안에서는 위 순서를 그대로 지킨다.
+    // 과목별 시작점을 아래 복습 섞기보다 먼저 뽑는다. 앱은 Math.random을 쓰므로 영향이 없지만,
+    // 고정 난수를 넘기는 테스트에서는 무작위 복습 순서가 이 섞기가 없을 때와 달라질 수 있다.
+    interleaveBySubject(fresh, options.random ?? Math.random);
   }
   if (options.management) {
     return orderManagedQueue(due, fresh, reviews, options.management, now, options.random ?? Math.random,

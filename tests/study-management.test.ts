@@ -184,6 +184,49 @@ describe('explicit interday placement and compatible legacy defaults', () => {
     expect(run('sequential')).toEqual(['a1','a2','b1','b2']);
     expect(buildReviewQueue([...qs].reverse(),{},fsrs,{now,management:manage()}).map(q=>q.id)).toEqual(['a2','a1','b2','b1']);
   });
+  it('mixes sequential new cards across subjects at the same pace and keeps each subject in list order', () => {
+    const at=(id:string,subject:string,filePath:string)=>({...question(id),subject,filePath});
+    const geo=['g1','g2','g3','g4','g5','g6'].map(id=>at(id,'지리학',`지리학/${id==='g6'?'2장':'1장'}.md`));
+    const stats=[at('s1','통계이론','통계이론/문제.md'),at('s2','통계이론','통계이론/문제.md')];
+    const qs=[...stats,geo[5]!,...geo.slice(0,5)]; // 파일 순서만 뒤섞고, 같은 파일 안은 문서 순서
+    // 과목별 시작점: 같은 값, 서로 다른 값, 범위를 벗어난 값까지 확인한다.
+    // 시작점은 지리학, 통계이론 순으로 뽑는다. [0,1) 밖이거나 NaN이면 0으로 보고, 위치가 같으면 지리학이 앞선다.
+    // 위치 = (과목 안 순번 + 시작점) / 남은 새 문제 수(지리학 6, 통계이론 2)이므로 상한 4개는 늘 3 : 1로 나뉘고,
+    // 통계이론 문제가 끼는 자리는 시작점에 따라 달라진다(매번 같은 과목부터 나오지 않음).
+    const cases:Array<[number[],string[]]>=[
+      [[0,0],['g1','s1','g2','g3']],
+      [[0.3,0.3],['g1','s1','g2','g3']],
+      [[0.999,0.999],['g1','g2','s1','g3']],
+      [[0,0.99],['g1','g2','g3','s1']],
+      [[0.99,0],['s1','g1','g2','g3']],
+      [[0.5,1],['s1','g1','g2','g3']],
+      [[Number.NaN,-1],['g1','s1','g2','g3']],
+    ];
+    for (const [values,expected] of cases) {
+      let call=0;
+      const random=()=>values[call++ % values.length]!;
+      const ids=buildReviewQueue(qs,{},fsrs,{now,management:manage({newCardsPerDay:4}),random}).map(q=>q.id);
+      expect(ids,String(values)).toEqual(expected);
+      // 상한이 넉넉하면 과목 안 순서(경로·문서 순서)를 그대로 지키며 모두 낸다.
+      call=0;
+      const all=buildReviewQueue(qs,{},fsrs,{now,management:manage(),random}).map(q=>q.id);
+      expect(all.filter(id=>id.startsWith('g'))).toEqual(['g1','g2','g3','g4','g5','g6']);
+      expect(all.filter(id=>id.startsWith('s'))).toEqual(['s1','s2']);
+    }
+    // 한 과목만 고른 시험은 지금까지와 같은 순서다.
+    expect(buildReviewQueue([geo[5]!,...geo.slice(0,5)],{},fsrs,{now,management:manage()}).map(q=>q.id)).toEqual(['g1','g2','g3','g4','g5','g6']);
+    // 한 파일 안에 과목이 섞여 있어도 같은 파일의 위→아래 순서는 바꾸지 않는다.
+    const oneFile=[at('m1','통계이론','문제.md'),at('m2','지리학','문제.md'),at('m3','통계이론','문제.md')];
+    expect(buildReviewQueue(oneFile,{},fsrs,{now,management:manage(),random:()=>0.99}).map(q=>q.id)).toEqual(['m1','m2','m3']);
+    // 다른 과목 파일과 실제로 섞일 때도 같다. 과목 단위로 묶었다면 m2(지리학)의 시작점 0이 m1보다 앞선다.
+    const offsets=[0.9,0,0.5];
+    let draw=0;
+    const mixed=buildReviewQueue([...oneFile,at('o1','레시피','요리/레시피.md'),at('o2','레시피','요리/레시피.md')],{},fsrs,
+      {now,management:manage(),random:()=>offsets[draw++ % offsets.length]!}).map(q=>q.id);
+    expect(mixed.filter(id=>id.startsWith('m'))).toEqual(['m1','m2','m3']);
+    expect(mixed.filter(id=>id.startsWith('o'))).toEqual(['o1','o2']);
+    expect(mixed[0]).toBe('o1');
+  });
   it('keeps mixed interday learning first when reversing recall probability order', () => {
     const step=fsrs.rate(undefined,Rating.Again,new Date(2026,9,24,12),'step');
     const qs=[question('review'),question('other'),question('step')];

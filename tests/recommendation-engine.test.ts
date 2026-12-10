@@ -145,6 +145,26 @@ describe("planSelectedReview", () => {
     expect(result.queue.map(item => item.id)).toEqual(["learning"]);
     expect(result.exclusions).toEqual([{ id: "fresh", reason: "review-limit" }]);
   });
+
+  it("mixes selected new cards from several subjects by remaining count after due reviews", () => {
+    const now = new Date(2026, 9, 17, 9);
+    const due = fsrs.rate(undefined, Rating.Easy, new Date(2026, 8, 15, 9));
+    const geo = ["g1", "g2", "g3", "g4"].map((id) => question(id, { filePath: "지리학/문제.md" }));
+    const stats = ["s1", "s2"].map((id) => question(id, { subject: "통계이론", filePath: "통계이론/문제.md" }));
+    const questions = [question("old", { filePath: "지리학/복습.md" }), ...stats, ...geo];
+    const management = { ...DEFAULT_STUDY_MANAGEMENT, newCardsPerDay: 3, newReviewOrder: "after" as const };
+    // 시작점은 지리학 0.9, 통계이론 0. 위치: 지리학 .225 .475 .725 .975, 통계이론 0 .5
+    const offsets = [0.9, 0];
+    let call = 0;
+    const result = planSelectedReview(questions, ["old", "s1", "s2", "g1", "g2", "g3", "g4"], { old: due }, fsrs,
+      { now, management, random: () => offsets[call++ % offsets.length]! });
+    // 복습 먼저, 새 문제 3개는 남은 수(4 : 2)에 맞춰 2 : 1. 경로순만 따르면 g1·g2·g3이 된다.
+    expect(result.queue.map((item) => item.id)).toEqual(["old", "s1", "g1", "g2"]);
+    expect(result.exclusions).toEqual(expect.arrayContaining([
+      { id: "s2", reason: "new-limit" }, { id: "g3", reason: "new-limit" }, { id: "g4", reason: "new-limit" },
+    ]));
+    expect(result.exclusions).toHaveLength(3);
+  });
 });
 
 it("counts core-to-sub matches symmetrically and only scores each keyword at its highest match", () => {

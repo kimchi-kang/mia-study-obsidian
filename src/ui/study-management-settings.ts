@@ -357,7 +357,7 @@ export function renderStudyManagementSettings(container: HTMLElement, plugin: Mi
     number(extra, "dayStartsAt", "하루를 새로 시작하는 시각", "기기 시간 기준 · 기본 오전 4시", 23);
     number(extra, "learnAheadMinutes", "미리 학습 한계(분)", "Anki: 학습 한계 미리 당기기. 남은 문제가 없을 때 이 시간 안에 돌아올 반복 문제를 바로 출제합니다. 0이면 예정 시각까지 기다립니다.", 1440);
     toggle("newCardsIgnoreReviewLimit", "복습 상한과 별개로 새 문제 학습", "켜면 복습 횟수를 다 채워도 새 문제를 배울 수 있습니다.");
-    choice("newCardOrder", "새 카드 정렬 순서 · 새 문제 순서", { sequential: "문제 목록 순서", random: "무작위" });
+    choice("newCardOrder", "새 카드 정렬 순서 · 새 문제 순서", { sequential: "문제 목록 순서 (과목 진도 맞춤)", random: "무작위" });
     choice("newReviewOrder", "새/복습 카드 순서", { before: "새 문제 먼저", after: "복습 먼저", mix: "섞어서" });
     choice("interdayLearningOrder", "날짜를 넘긴 학습카드/복습카드 순서", { before: "학습카드 먼저", after: "복습카드 먼저", mix: "기존 복습 정렬에 섞기(기본)" });
     choice("reviewOrder", "복습 정렬 순서", { due: "복습일이 빠른 순", retrievability: "회상 확률 낮은 순", "retrievability-descending": "회상 확률 높은 순", random: "무작위", "interval-ascending": "짧은 간격 먼저", "interval-descending": "긴 간격 먼저" });
