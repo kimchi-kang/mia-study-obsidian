@@ -38,6 +38,8 @@ function subjectForPath(path: string, roots: string[]): string | undefined {
 }
 
 type RegisteredQuestion = QuestionRecord & { id: string };
+/** 노트 하나를 읽은 결과와, 읽을 때 붙인 과목. */
+type ParsedEntry = { file: ParsedQuestionFile; subject: string | undefined };
 
 function registeredQuestions(questions: QuestionRecord[]): RegisteredQuestion[] {
   return questions.filter((question): question is RegisteredQuestion => question.id !== null);
@@ -116,6 +118,8 @@ export class QuestionIndex {
   } | undefined;
   private eventRefs: EventRef[] = [];
   private startPromise: Promise<void> | undefined;
+  /** 가장 최근에 시작한 전체 색인. 앞선 색인이 밀려나면 이것이 끝날 때 함께 끝난다. */
+  private latestRebuild: Promise<void> | undefined;
   private refreshTimers = new Map<string, number>();
   /** 동기화로 여러 파일이 몰릴 때 화면 알림을 한 번으로 모으는 타이머. */
   private notifyTimer: number | undefined;
@@ -172,7 +176,17 @@ export class QuestionIndex {
     this.progress = undefined;
   }
 
-  async rebuild(): Promise<void> {
+  /**
+   * 보관함 전체를 다시 색인한다. 도중에 더 새로운 전체 색인이 시작되면 그 결과가 반영될 때
+   * 함께 끝난다 — 그래서 start()가 끝나면 첫 색인 결과가 실제로 준비돼 있다.
+   */
+  rebuild(): Promise<void> {
+    const run = this.runRebuild();
+    this.latestRebuild = run;
+    return run;
+  }
+
+  private async runRebuild(): Promise<void> {
     const rebuildRevision = ++this.rebuildRevision;
     const revision = ++this.revision;
     const lifetime = this.lifetime;
@@ -189,12 +203,18 @@ export class QuestionIndex {
       }
       return result;
     });
-    if (lifetime !== this.lifetime || rebuildRevision !== this.rebuildRevision) return;
+    if (lifetime !== this.lifetime) return;
+    if (rebuildRevision !== this.rebuildRevision) {
+      // 실패는 그 색인을 부른 쪽이 받는다. 여기서는 끝나기만 기다린다.
+      await this.latestRebuild?.catch(() => undefined);
+      return;
+    }
     for (const path of this.byFile.keys()) {
       if ((this.pathRevisions.get(path) ?? 0) <= revision) this.deleteEntry(path);
     }
     for (const item of parsed) {
-      if ((this.pathRevisions.get(item.filePath) ?? 0) <= revision && this.isIndexed(item.filePath)) this.setEntry(item, revision);
+      const path = item.file.filePath;
+      if ((this.pathRevisions.get(path) ?? 0) <= revision && this.isIndexed(path)) this.setEntry(item, revision);
     }
     this.progress = undefined;
     this.cancelProgressNotify();
@@ -343,9 +363,10 @@ export class QuestionIndex {
     return subjectForPath(path, roots.length === 0 && this.getManagedRoot ? [this.getManagedRoot()] : roots);
   }
 
-  private setEntry(parsed: ParsedQuestionFile, revision: number): void {
-    this.byFile.set(parsed.filePath, parsed);
-    this.parsedMeta.set(parsed.filePath, { subject: this.subjectFor(parsed.filePath), revision });
+  /** 읽을 때 쓴 과목을 그대로 기록한다(저장 시점에 다시 계산하면 그 사이 설정이 바뀌었을 때 어긋난다). */
+  private setEntry(entry: ParsedEntry, revision: number): void {
+    this.byFile.set(entry.file.filePath, entry.file);
+    this.parsedMeta.set(entry.file.filePath, { subject: entry.subject, revision });
   }
 
   private deleteEntry(path: string): boolean {
@@ -353,14 +374,15 @@ export class QuestionIndex {
     return this.byFile.delete(path);
   }
 
-  private async parse(file: TFile): Promise<ParsedQuestionFile> {
+  private async parse(file: TFile): Promise<ParsedEntry> {
     const path = file.path;
+    let subject: string | undefined;
     try {
-      const subject = this.subjectFor(path);
-      return parseQuestionFile(path, await this.app.vault.cachedRead(file), subject ? { subject } : {});
+      subject = this.subjectFor(path);
+      return { file: parseQuestionFile(path, await this.app.vault.cachedRead(file), subject ? { subject } : {}), subject };
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      return {
+      return { subject, file: {
         filePath: path,
         questions: [],
         diagnostics: [{
@@ -369,7 +391,7 @@ export class QuestionIndex {
           code: "read-error",
           message: `노트를 읽지 못했습니다: ${reason}`,
         }],
-      };
+      } };
     }
   }
 

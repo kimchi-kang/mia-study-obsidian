@@ -10,6 +10,7 @@ function harness(options: { manualReads?: boolean } = {}) {
   const files = new Map<string, TFile>();
   const contents = new Map<string, string | Error>();
   const pending: Array<() => void> = [];
+  let roots = ["면접"];
   let inFlight = 0, maxInFlight = 0;
   const cachedRead = async (file: TFile) => {
     inFlight += 1; maxInFlight = Math.max(maxInFlight, inFlight);
@@ -31,7 +32,8 @@ function harness(options: { manualReads?: boolean } = {}) {
     files.set(path, file); contents.set(path, text);
     return file;
   };
-  return { index: new QuestionIndex(app as unknown as App, () => ["면접"]), add, events, pending, contents, max: () => maxInFlight };
+  const setRoots = (value: string[]) => { roots = value; };
+  return { index: new QuestionIndex(app as unknown as App, () => roots), add, events, pending, contents, setRoots, max: () => maxInFlight };
 }
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -156,5 +158,56 @@ describe("시작 때 과목 노트 정리가 색인 결과를 재사용", () => 
     run.events.get("delete")!(file);
     expect(run.index.freshQuestionsInFile(file.path, "지리학")).toBeUndefined();
     run.index.stop();
+  });
+});
+
+describe("첫 색인이 도중에 다시 시작될 때", () => {
+  const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
+  it("start()는 밀려난 첫 색인이 아니라 새 색인 결과가 반영된 뒤에 끝난다", async () => {
+    const run = harness({ manualReads: true });
+    run.add("면접/지리학/문제.md", bank("mia-q-one"));
+    let started = false;
+    const start = run.index.start().then(() => { started = true; });
+    // 예: 다른 기기의 설정이 늦게 도착해 전체 색인을 다시 시작
+    const again = run.index.rebuild();
+    run.pending.shift()!();
+    await settle();
+    expect(started).toBe(false);
+    expect(run.index.isReady).toBe(false);
+    run.pending.shift()!();
+    await again; await start;
+    expect(started).toBe(true);
+    expect(run.index.isReady).toBe(true);
+    expect(run.index.lastRebuildFileCount).toBe(1);
+    expect(run.index.freshQuestionsInFile("면접/지리학/문제.md", "지리학")?.map(q => q.id)).toEqual(["mia-q-one"]);
+    run.index.stop();
+  });
+
+  it("새 색인이 실패해도 앞선 색인은 실패로 끝나지 않는다", async () => {
+    const run = harness({ manualReads: true });
+    run.add("면접/지리학/문제.md", bank("mia-q-one"));
+    const first = run.index.rebuild();
+    const failing = (run.index as unknown as { app: App }).app.vault as unknown as { getMarkdownFiles: () => TFile[] };
+    const original = failing.getMarkdownFiles;
+    failing.getMarkdownFiles = () => { throw new Error("목록 실패"); };
+    const second = run.index.rebuild();
+    failing.getMarkdownFiles = original;
+    await expect(second).rejects.toThrow("목록 실패");
+    run.pending.shift()!();
+    await expect(first).resolves.toBeUndefined();
+  });
+});
+
+describe("재사용하는 결과의 과목", () => {
+  it("읽는 도중 문제 폴더 설정이 바뀌어도, 읽을 때 붙인 과목으로만 재사용한다", async () => {
+    const run = harness({ manualReads: true });
+    const file = run.add("면접/지리학/문제.md", bank("mia-q-one"));
+    const pending = run.index.refreshFile(file);
+    run.setRoots(["면접/지리학"]);
+    run.pending.shift()!();
+    await pending;
+    expect(run.index.freshQuestionsInFile(file.path, "미분류")).toBeUndefined();
+    expect(run.index.freshQuestionsInFile(file.path, "지리학")?.[0]?.subject).toBe("지리학");
   });
 });
