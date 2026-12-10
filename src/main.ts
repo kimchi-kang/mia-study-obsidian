@@ -677,7 +677,11 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     for (const subject of this.listSubjects()) {
       if (this.unloadRequested) return;
       try {
-        const questions = await this.subjectQuestions(subject);
+        // 시작할 때는 방금 색인이 읽은 결과를 재사용한다(노트마다 디스크를 한 번 더 읽지 않음).
+        // 직접 실행한 "과목 노트 다시 동기화"는 확실하게 파일을 다시 읽는다.
+        const questions = notify
+          ? await this.subjectQuestions(subject)
+          : await this.subjectNotes.questions(subject, new Map(), (path) => this.index.freshQuestionsInFile(path, subject));
         if (this.unloadRequested) return;
         await this.syncSubjectNote(subject, questions);
         count += 1;

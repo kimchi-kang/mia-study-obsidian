@@ -66,6 +66,32 @@ export interface CrossFileDuplicateSummary {
 const MAX_NAMED_DUPLICATE_FILES = 3;
 /** 보관함 이벤트로 바뀐 파일들의 화면 알림을 모으는 시간(ms). */
 const DEFERRED_NOTIFY_MS = 300;
+/** 동기화로 파일이 쏟아지는 동안 화면 알림을 모으는 시간(ms). 화면을 덜 다시 그려 휴대폰이 동기화·색인에 힘을 쓰게 한다. */
+const BURST_NOTIFY_MS = 2000;
+/** 한 번의 알림에 이만큼 이상 파일이 모였으면 동기화가 몰리는 중으로 본다. */
+const BURST_FILE_COUNT = 10;
+/** 전체 색인에서 동시에 읽는 노트 수. 수천 개를 한꺼번에 읽으면 휴대폰에서 메모리·디스크가 막힌다. */
+const REBUILD_READ_CONCURRENCY = 16;
+/** 색인 진행률 알림 간격(ms). */
+const PROGRESS_NOTIFY_MS = 250;
+
+/** 순서를 지키면서 최대 limit개씩만 동시에 처리한다. 첫 작업들은 호출 즉시 시작한다. */
+async function mapWithConcurrency<T, R>(items: readonly T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      const position = next;
+      next += 1;
+      results[position] = await task(items[position] as T);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+/** 전체 색인 중 읽은 노트 수. */
+export interface IndexLoadProgress { done: number; total: number }
 
 function otherFilesLabel(paths: string[]): string {
   const shown = paths.slice(0, MAX_NAMED_DUPLICATE_FILES).join(", ");
@@ -74,7 +100,12 @@ function otherFilesLabel(paths: string[]): string {
 
 export class QuestionIndex {
   private readonly byFile = new Map<string, ParsedQuestionFile>();
+  /** byFile 항목을 읽을 때의 과목과 순번. 다시 읽지 않고 결과를 재사용해도 되는지 판단한다. */
+  private readonly parsedMeta = new Map<string, { subject: string | undefined; revision: number }>();
   private readonly listeners = new Set<() => void>();
+  private readonly progressListeners = new Set<() => void>();
+  private progress: IndexLoadProgress | undefined;
+  private progressTimer: number | undefined;
   private initialized = false;
   private cachedSnapshot: {
     registered: RegisteredQuestion[];
@@ -88,6 +119,10 @@ export class QuestionIndex {
   private refreshTimers = new Map<string, number>();
   /** 동기화로 여러 파일이 몰릴 때 화면 알림을 한 번으로 모으는 타이머. */
   private notifyTimer: number | undefined;
+  /** 지난 화면 알림 뒤로 모인 파일 수와, 마지막 알림 때 모였던 수·시각. */
+  private deferredFiles = 0;
+  private lastBatchFiles = 0;
+  private lastEmitAt = 0;
   private lastRebuildFiles = 0;
   private revision = 0;
   private rebuildRevision = 0;
@@ -133,6 +168,8 @@ export class QuestionIndex {
     for (const timer of this.refreshTimers.values()) window.clearTimeout(timer);
     this.refreshTimers.clear();
     this.cancelDeferredNotify();
+    this.cancelProgressNotify();
+    this.progress = undefined;
   }
 
   async rebuild(): Promise<void> {
@@ -142,14 +179,25 @@ export class QuestionIndex {
     const files = this.app.vault.getMarkdownFiles().filter((file) => this.isIndexed(file.path));
     // Track even unread files so a folder deletion can invalidate their results.
     for (const file of files) this.pathRevisions.set(file.path, revision);
-    const parsed = await Promise.all(files.map(async (file) => this.parse(file)));
+    const tracksProgress = !this.initialized;
+    if (tracksProgress) this.progress = { done: 0, total: files.length };
+    const parsed = await mapWithConcurrency(files, REBUILD_READ_CONCURRENCY, async (file) => {
+      const result = await this.parse(file);
+      if (tracksProgress && lifetime === this.lifetime && rebuildRevision === this.rebuildRevision && this.progress) {
+        this.progress.done += 1;
+        this.scheduleProgressNotify();
+      }
+      return result;
+    });
     if (lifetime !== this.lifetime || rebuildRevision !== this.rebuildRevision) return;
     for (const path of this.byFile.keys()) {
-      if ((this.pathRevisions.get(path) ?? 0) <= revision) this.byFile.delete(path);
+      if ((this.pathRevisions.get(path) ?? 0) <= revision) this.deleteEntry(path);
     }
     for (const item of parsed) {
-      if ((this.pathRevisions.get(item.filePath) ?? 0) <= revision && this.isIndexed(item.filePath)) this.byFile.set(item.filePath, item);
+      if ((this.pathRevisions.get(item.filePath) ?? 0) <= revision && this.isIndexed(item.filePath)) this.setEntry(item, revision);
     }
+    this.progress = undefined;
+    this.cancelProgressNotify();
     this.lastRebuildFiles = files.length;
     this.initialized = true;
     this.emit();
@@ -162,6 +210,28 @@ export class QuestionIndex {
 
   get isReady(): boolean {
     return this.initialized;
+  }
+
+  /** 첫 전체 색인 중이면 읽은 노트 수, 아니면 undefined. */
+  get loadProgress(): IndexLoadProgress | undefined {
+    return this.progress ? { ...this.progress } : undefined;
+  }
+
+  /** 첫 전체 색인 진행률이 바뀔 때(최대 250ms마다) 알린다. */
+  subscribeProgress(listener: () => void): () => void {
+    this.progressListeners.add(listener);
+    return () => this.progressListeners.delete(listener);
+  }
+
+  /**
+   * 색인이 읽은 뒤로 바뀌지 않은 노트면 같은 과목으로 읽은 문제 목록을 돌려준다.
+   * 읽는 중이거나 다시 읽기를 기다리거나 읽기에 실패했으면 undefined — 호출한 쪽이 직접 읽는다.
+   */
+  freshQuestionsInFile(path: string, subject: string): QuestionRecord[] | undefined {
+    const entry = this.byFile.get(path), meta = this.parsedMeta.get(path);
+    if (!entry || !meta || meta.subject !== subject || meta.revision !== this.pathRevisions.get(path) || this.refreshTimers.has(path)) return undefined;
+    if (entry.diagnostics.some((diagnostic) => diagnostic.code === "read-error")) return undefined;
+    return entry.questions;
   }
 
   /** 등록 목록의 복사본을 만들지 않고 현재 색인 스냅샷을 비교한다. */
@@ -215,7 +285,7 @@ export class QuestionIndex {
     this.pathRevisions.set(path, revision);
     const parsed = await this.parse(file);
     if (lifetime !== this.lifetime || this.pathRevisions.get(path) !== revision || file.path !== path || !this.isIndexed(path)) return;
-    this.byFile.set(path, parsed);
+    this.setEntry(parsed, revision);
     if (deferNotify) this.deferNotify();
     else this.emit();
   }
@@ -268,11 +338,25 @@ export class QuestionIndex {
     return this.cachedSnapshot;
   }
 
+  private subjectFor(path: string): string | undefined {
+    const roots = this.getSourceRoots();
+    return subjectForPath(path, roots.length === 0 && this.getManagedRoot ? [this.getManagedRoot()] : roots);
+  }
+
+  private setEntry(parsed: ParsedQuestionFile, revision: number): void {
+    this.byFile.set(parsed.filePath, parsed);
+    this.parsedMeta.set(parsed.filePath, { subject: this.subjectFor(parsed.filePath), revision });
+  }
+
+  private deleteEntry(path: string): boolean {
+    this.parsedMeta.delete(path);
+    return this.byFile.delete(path);
+  }
+
   private async parse(file: TFile): Promise<ParsedQuestionFile> {
     const path = file.path;
     try {
-      const roots = this.getSourceRoots();
-      const subject = subjectForPath(path, roots.length === 0 && this.getManagedRoot ? [this.getManagedRoot()] : roots);
+      const subject = this.subjectFor(path);
       return parseQuestionFile(path, await this.app.vault.cachedRead(file), subject ? { subject } : {});
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -310,7 +394,7 @@ export class QuestionIndex {
       const timer = this.refreshTimers.get(candidate);
       if (timer !== undefined) window.clearTimeout(timer);
       this.refreshTimers.delete(candidate);
-      changed = this.byFile.delete(candidate) || changed;
+      changed = this.deleteEntry(candidate) || changed;
     }
     if (changed) this.cachedSnapshot = undefined;
     if (notify && changed) this.emit();
@@ -318,17 +402,40 @@ export class QuestionIndex {
 
   private emit(): void {
     this.cancelDeferredNotify();
+    this.lastBatchFiles = this.deferredFiles;
+    this.deferredFiles = 0;
+    this.lastEmitAt = Date.now();
     this.cachedSnapshot = undefined;
     for (const listener of this.listeners) listener();
   }
 
+  /**
+   * 화면 알림을 잠시 모은다. 방금 알림에 파일이 많이 모였고(동기화로 쏟아지는 중)
+   * 그 알림이 최근이면 더 길게 모아, 화면을 다시 그리는 횟수를 줄인다.
+   */
   private deferNotify(): void {
     this.cachedSnapshot = undefined;
+    this.deferredFiles += 1;
     if (this.notifyTimer !== undefined) return;
+    const bursting = this.lastBatchFiles >= BURST_FILE_COUNT && Date.now() - this.lastEmitAt < BURST_NOTIFY_MS;
     this.notifyTimer = window.setTimeout(() => {
       this.notifyTimer = undefined;
       this.emit();
-    }, DEFERRED_NOTIFY_MS);
+    }, bursting ? BURST_NOTIFY_MS : DEFERRED_NOTIFY_MS);
+  }
+
+  private scheduleProgressNotify(): void {
+    if (this.progressTimer !== undefined || this.progressListeners.size === 0 || typeof window === "undefined") return;
+    this.progressTimer = window.setTimeout(() => {
+      this.progressTimer = undefined;
+      for (const listener of this.progressListeners) listener();
+    }, PROGRESS_NOTIFY_MS);
+  }
+
+  private cancelProgressNotify(): void {
+    if (this.progressTimer === undefined) return;
+    window.clearTimeout(this.progressTimer);
+    this.progressTimer = undefined;
   }
 
   private cancelDeferredNotify(): void {
@@ -338,4 +445,4 @@ export class QuestionIndex {
   }
 }
 
-export const QuestionIndexInternals = { inSourceRoots, isIndexedPath, subjectForPath, uniqueRegisteredQuestions };
+export const QuestionIndexInternals = { inSourceRoots, isIndexedPath, subjectForPath, uniqueRegisteredQuestions, mapWithConcurrency };

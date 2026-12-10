@@ -43,6 +43,11 @@ let studyLayoutLabelSeq = 0;
 export const MIA_VIEW_TYPE = "mia-study-view";
 
 /** 키보드·화면 읽기 프로그램으로 누르면(detail 0) 마우스 좌표가 없으므로 버튼 아래에 연다. */
+/** 첫 색인 중 문구. 노트 수를 알면 몇 개를 읽었는지 함께 보여 준다. */
+function loadingText(progress: { done: number; total: number } | undefined): string {
+  return progress && progress.total > 0 ? `문제를 불러오는 중입니다… 노트 ${progress.done} / ${progress.total}` : "문제를 불러오는 중입니다…";
+}
+
 function showMenuFor(menu: Menu, event: MouseEvent, button: HTMLElement): void {
   if (event.detail === 0) {
     const { left, bottom } = button.getBoundingClientRect();
@@ -124,6 +129,8 @@ export class MiaStudyView extends ItemView {
   private renderComponent: Component | null = null;
   private keyboardViewport: KeyboardViewportBinding | null = null;
   private unsubscribers: Array<() => void> = [];
+  /** 첫 색인 중 보이는 "불러오는 중" 문구. */
+  private loadingEl: HTMLElement | undefined;
   private learningTimer: number | null = null;
   private resultTimer: number | null = null;
   private resultModal: StudyResultModal | null = null;
@@ -181,6 +188,10 @@ export class MiaStudyView extends ItemView {
     this.keyboardViewport = bindKeyboardViewport(this.contentEl);
     this.unsubscribers = [
       this.plugin.index.subscribe(() => this.renderAfterDataChange()),
+      // 첫 색인 중에는 화면 전체를 다시 그리지 않고 진행 문구만 바꾼다.
+      this.plugin.index.subscribeProgress(() => {
+        if (this.loadingEl?.isConnected) this.loadingEl.setText(loadingText(this.plugin.index.loadProgress));
+      }),
       this.plugin.store.subscribe(() => {
         if (!this.isMutatingReview) {
           this.session.forgetChangedReviews(id => this.plugin.store.getReview(id));
@@ -809,7 +820,7 @@ export class MiaStudyView extends ItemView {
     this.navGlide.schedule(root);
     if (!this.plugin.index.isReady) {
       if (this.route === "dashboard" || this.route === "progress") this.renderedOverview = overviewSignature(this.route, null);
-      root.createEl("p", { text: "문제를 불러오는 중입니다…", cls: "mia-muted" });
+      this.loadingEl = root.createEl("p", { text: loadingText(this.plugin.index.loadProgress), cls: "mia-muted" });
       return;
     }
     if (this.route === "dashboard" || this.route === "progress") {

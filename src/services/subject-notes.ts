@@ -31,9 +31,14 @@ export class SubjectNotes {
   /**
    * Every question file in the subject folder, not just `문제은행.md`: imported
    * files live beside the bank. `written` supplies contents this operation just
-   * persisted so the note never reflects a stale read.
+   * persisted so the note never reflects a stale read. `cached` lets startup reuse
+   * what the question index has just read instead of reading every note again.
    */
-  async questions(subject: string, written: ReadonlyMap<string, string> = new Map()): Promise<QuestionRecord[]> {
+  async questions(
+    subject: string,
+    written: ReadonlyMap<string, string> = new Map(),
+    cached?: (path: string) => QuestionRecord[] | undefined,
+  ): Promise<QuestionRecord[]> {
     const { app } = this.host;
     const folder = app.vault.getAbstractFileByPath(normalizePath(`${this.host.managedRoot}/${subject}`));
     if (!(folder instanceof TFolder)) return [];
@@ -50,6 +55,11 @@ export class SubjectNotes {
     files.sort((left, right) => Number(right.path === bankPath) - Number(left.path === bankPath) || left.path.localeCompare(right.path, "ko"));
     const questions: QuestionRecord[] = [];
     for (const file of files) {
+      const reused = written.has(file.path) ? undefined : cached?.(file.path);
+      if (reused) {
+        questions.push(...reused);
+        continue;
+      }
       const content = written.get(file.path) ?? await app.vault.read(file);
       questions.push(...parseQuestionFile(file.path, content, { subject }).questions);
     }

@@ -313,7 +313,7 @@ it("excludes visibilitychange pauses, resumes through refresh, and cleans up on 
   const registrations=[],intervals=[];
   view.registerDomEvent=(target,event,fn)=>{target.addEventListener(event,fn);registrations.push(()=>target.removeEventListener(event,fn));};
   view.registerInterval=id=>intervals.push(id);
-  view.plugin.index.subscribe=()=>()=>{};view.plugin.store.subscribe=()=>()=>{};
+  view.plugin.index.subscribe=()=>()=>{};view.plugin.index.subscribeProgress=()=>()=>{};view.plugin.store.subscribe=()=>()=>{};
   view.plugin.synchronizeStudyData=async()=>{};
   await view.onOpen();
   vi.advanceTimersByTime(4200);
@@ -347,6 +347,7 @@ async function openWithTimers(view) {
   };
   view.registerInterval = id => cleanups.push(() => window.clearInterval(id));
   view.plugin.index.subscribe = () => () => {};
+  view.plugin.index.subscribeProgress = () => () => {};
   view.plugin.store.subscribe = callback => { onStoreChange = callback; return () => { onStoreChange = undefined; }; };
   view.plugin.synchronizeStudyData = vi.fn(async () => {});
   await view.onOpen();
