@@ -1,5 +1,5 @@
 import { checkParameters, State, type StepUnit } from "ts-fsrs";
-import { DEFAULT_STUDY_MANAGEMENT, MAX_GRADE_INTERVAL_MINUTES, type QuestionRecord, type QuestionReviewState, type StudyManagementSettings } from "./models";
+import { DEFAULT_STUDY_MANAGEMENT, MAX_GRADE_INTERVAL_MINUTES, type QuestionRecord, type QuestionReviewState, type SerializedReviewLog, type StudyManagementSettings } from "./models";
 
 export function parseSteps(text: string): StepUnit[] | null {
   const parts = text.trim() ? text.trim().split(/\s+/) : [];
@@ -93,17 +93,51 @@ export function nextStudyDayStart(now: Date, hour: number): Date {
   return next;
 }
 
+export interface ReviewLogTimes {
+  /** 기록 배열 길이. 배열에 기록이 더해지면 다시 계산한다. */
+  length: number;
+  /** Date.parse(log.review). 읽지 못한 값은 NaN 그대로 둔다. */
+  review: Float64Array;
+  /** Date.parse(log.due). */
+  due: Float64Array;
+}
+
+const reviewLogTimesCache = new WeakMap<readonly SerializedReviewLog[], ReviewLogTimes>();
+
+/**
+ * 평가 기록의 시각을 숫자로 바꿔 둔다. 화면을 그릴 때마다 모든 기록을 다시 읽지 않도록
+ * 같은 기록 배열이면 앞서 계산한 값을 쓴다. 저장소는 평가할 때 새 배열을 만들고,
+ * 배열에 기록이 더해진 경우도 길이로 알아챈다.
+ */
+export function reviewLogTimes(history: readonly SerializedReviewLog[]): ReviewLogTimes {
+  const cached = reviewLogTimesCache.get(history);
+  if (cached && cached.length === history.length) return cached;
+  const review = new Float64Array(history.length);
+  const due = new Float64Array(history.length);
+  history.forEach((log, index) => {
+    review[index] = Date.parse(log.review);
+    due[index] = Date.parse(log.due);
+  });
+  const times = { length: history.length, review, due };
+  reviewLogTimesCache.set(history, times);
+  return times;
+}
+
 export function dailyStudyCounts(reviews: Readonly<Record<string, QuestionReviewState>>, settings: StudyManagementSettings, now: Date): { fresh: number; review: number } {
   const start = studyDayStart(now, settings.dayStartsAt).getTime();
+  const nowMs = now.getTime();
   let fresh = 0; let review = 0;
   for (const state of Object.values(reviews)) {
     let introduced = false;
-    for (const log of state.history) {
-      const time = Date.parse(log.review);
-      if (time < start || time > now.getTime()) continue;
+    const { history } = state;
+    const times = reviewLogTimes(history);
+    for (let index = 0; index < history.length; index += 1) {
+      const log = history[index]!;
+      const time = times.review[index]!;
+      if (time < start || time > nowMs) continue;
       if (log.state === State.New) introduced = true;
       // Intraday repetitions never consume the review budget. Interday learning does.
-      if (log.state === State.Review || ((log.state === State.Learning || log.state === State.Relearning) && Date.parse(log.due) < start)) review += 1;
+      if (log.state === State.Review || ((log.state === State.Learning || log.state === State.Relearning) && times.due[index]! < start)) review += 1;
     }
     if (introduced) fresh += 1;
   }

@@ -115,6 +115,8 @@ function shuffle<T>(items: T[], random: () => number): void {
 }
 
 const filePathCollator = new Intl.Collator("ko", { numeric: true });
+// localeCompare(…, "ko")와 같은 비교. 정렬마다 비교 규칙을 다시 찾지 않게 하나를 공유한다.
+const headingCollator = new Intl.Collator("ko");
 
 export function countReviewQueue(
   questions: QuestionRecord[],
@@ -167,8 +169,10 @@ export function buildReviewQueue(
     else if (fsrsService.isNew(review)) fresh.push(question);
     else if (review) onExcluded?.({ id: question.id, reason: "not-due", nextDue: fsrsService.nextReviewAt(review) });
   }
-  due.sort((left, right) => fsrsService.compareDue(reviews[left.id], reviews[right.id], now)
-    || left.heading.localeCompare(right.heading, "ko"));
+  // 비교할 때마다 회상 확률을 다시 계산하지 않도록 정렬 한 번 동안 공유한다(순서는 compareDue와 같음).
+  const compareDue = fsrsService.dueComparator(now);
+  due.sort((left, right) => compareDue(reviews[left.id], reviews[right.id])
+    || headingCollator.compare(left.heading, right.heading));
   if (options.management?.newCardOrder === "sequential") {
     // 새 문제는 파일 경로순, 같은 파일 안에서는 문서 위→아래 순서(안정 정렬)로 낸다.
     // 보관함이 파일을 읽은 순서나 이름 변경에 따라 출제 순번이 바뀌지 않게 한다.
@@ -176,7 +180,7 @@ export function buildReviewQueue(
   }
   if (options.management) {
     return orderManagedQueue(due, fresh, reviews, options.management, now, options.random ?? Math.random,
-      (left, right) => fsrsService.compareDue(reviews[left], reviews[right], now),
+      (left, right) => compareDue(reviews[left], reviews[right]),
       onExcluded && ((id, reason) => onExcluded({ id, reason })), options.dailyCounts);
   }
   if (options.random) {

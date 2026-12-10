@@ -204,14 +204,39 @@ export class FsrsService {
 
   /** Due learning steps are time-critical; overdue reviews use ascending recall probability. */
   compareDue(left: QuestionReviewState | undefined, right: QuestionReviewState | undefined, now = new Date()): number {
+    return this.compareDueWith(left, right, state => this.retrievability(state, now));
+  }
+
+  /**
+   * compareDue와 같은 순서를 내는 비교 함수. 정렬 한 번은 비교를 n log n번 하므로,
+   * 회상 확률을 기록마다 한 번만 계산해 두고 다시 쓴다(같은 now로 계산하므로 결과 동일).
+   */
+  dueComparator(now = new Date()): (left: QuestionReviewState | undefined, right: QuestionReviewState | undefined) => number {
+    const recalls = new Map<QuestionReviewState, number | null>();
+    const recall = (state: QuestionReviewState) => {
+      let value = recalls.get(state);
+      if (value === undefined) {
+        value = this.retrievability(state, now);
+        recalls.set(state, value);
+      }
+      return value;
+    };
+    return (left, right) => this.compareDueWith(left, right, recall);
+  }
+
+  private compareDueWith(
+    left: QuestionReviewState | undefined,
+    right: QuestionReviewState | undefined,
+    recall: (state: QuestionReviewState) => number | null,
+  ): number {
     if (!left || !right) return Number(!left) - Number(!right);
     const learning = (state: QuestionReviewState) => state.card.state === State.Learning || state.card.state === State.Relearning;
     const leftLearning = learning(left);
     const rightLearning = learning(right);
     if (leftLearning !== rightLearning) return leftLearning ? -1 : 1;
     if (!leftLearning) {
-      const recall = (this.retrievability(left, now) ?? 1) - (this.retrievability(right, now) ?? 1);
-      if (recall !== 0) return recall;
+      const difference = (recall(left) ?? 1) - (recall(right) ?? 1);
+      if (difference !== 0) return difference;
     }
     return Date.parse(left.card.due) - Date.parse(right.card.due);
   }
