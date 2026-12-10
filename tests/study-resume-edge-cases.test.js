@@ -323,3 +323,167 @@ it("옛 기기 위치 기록을 읽고 잘못된 선택 필드만 무시한다",
   expect(parseSessionPositions({ version: 1, ...legacy })).toEqual(legacy);
   expect(parseSessionPositions({ version: 1, ...legacy, rated: [1], resumeUpdatedAt: "invalid" })).toEqual(legacy);
 });
+
+describe("문제 노트를 읽지 못한 기기의 이어하기", () => {
+  async function savedSession() {
+    const queue = ["a", "b"];
+    const vault = sharedVault(queue);
+    const original = vault.device().open();
+    original.view.startReview(queue);
+    await rate(original.view, Rating.Good);
+    await original.studyUi.load();
+    return { vault, original, saved: original.studyUi.resume };
+  }
+  const unreadable = diagnostics => ({ registered: [], questionById: () => undefined, diagnostics });
+
+  it("읽기 오류가 있으면 저장된 학습을 지우지 않는다", async () => {
+    const { vault, original, saved } = await savedSession();
+    expect(saved).not.toBeNull();
+    const phone = vault.device().open();
+    Object.assign(phone.view.plugin.index, unreadable([
+      { filePath: "bank.md", line: 0, code: "read-error", message: "노트를 읽지 못했습니다: 아직 내려받지 않았습니다" },
+    ]));
+    await phone.view.resumeStudy();
+    await phone.studyUi.load();
+    expect(phone.studyUi.resume).toEqual(saved);
+    await original.studyUi.load();
+    expect(original.studyUi.resume).toEqual(saved);
+  });
+
+  it("읽기 오류 없이 문제가 모두 사라졌으면 저장된 학습을 정리한다", async () => {
+    const { vault, saved } = await savedSession();
+    expect(saved).not.toBeNull();
+    const phone = vault.device().open();
+    Object.assign(phone.view.plugin.index, unreadable([]));
+    await phone.view.resumeStudy();
+    await phone.studyUi.load();
+    expect(phone.studyUi.resume).toBeNull();
+  });
+});
+
+describe("위치 기록이 없는 기기에서 이어할 때의 평가 잠금", () => {
+  it("원래 기기가 평가한 뒤 되돌아가 저장한 문제를 다시 평가하지 않는다", async () => {
+    const queue = ["a", "b", "c"];
+    const vault = sharedVault(queue);
+    const original = vault.device().open();
+    original.view.startReview(queue);
+    await rate(original.view, Rating.Good);
+    await rate(original.view, Rating.Good);
+    previous(original.view);
+    previous(original.view);
+    await original.studyUi.load();
+    expect(original.studyUi.resume.queueIndex).toBe(0);
+
+    const phone = vault.device().open();
+    await phone.view.resumeStudy();
+    expect(phone.view.getState().queueIndex).toBe(0);
+    expectLocked(phone.view);
+    next(phone.view);
+    expectLocked(phone.view);
+    next(phone.view);
+    advance(15_000);
+    await rate(phone.view, Rating.Good);
+    expect(["a", "b", "c"].map(id => vault.reviews[id].history.length)).toEqual([1, 1, 1]);
+  });
+
+  it("틀린 문제의 다시 나온 차례는 잠그지 않는다", async () => {
+    const queue = ["a", "b"];
+    const vault = sharedVault(queue);
+    const original = vault.device().open();
+    original.view.startReview(queue);
+    await rate(original.view, Rating.Again);
+    await rate(original.view, Rating.Easy);
+    await original.studyUi.load();
+    const saved = original.studyUi.resume;
+    expect(saved.queue).toEqual(["a", "b", "a"]);
+    expect(saved.queueIndex).toBe(2);
+
+    advance(120_000);
+    const phone = vault.device().open();
+    await phone.view.resumeStudy();
+    expect(phone.view.getState().queueIndex).toBe(2);
+    await rate(phone.view, Rating.Good);
+    expect(vault.reviews.a.history.map(item => item.rating)).toEqual([Rating.Again, Rating.Good]);
+  });
+});
+
+describe("예전 화면의 스크롤 저장", () => {
+  async function scrollAndFlush(view) {
+    const layout = view.contentEl.querySelector(".mia-study-layout");
+    layout.scrollTop = 120;
+    layout.dispatchEvent(new window.Event("scroll"));
+    await vi.advanceTimersByTimeAsync(500);
+  }
+
+  it("다른 기기가 이어서 저장했으면 예전 화면의 스크롤이 그 이어하기를 덮어쓰지 않는다", async () => {
+    const queue = ["a", "b", "c"];
+    const vault = sharedVault(queue);
+    const mac = vault.device().open();
+    mac.view.startReview(queue);
+    await rate(mac.view, Rating.Good);
+    await mac.studyUi.load();
+
+    advance(60_000);
+    const phone = vault.device().open();
+    await phone.view.resumeStudy();
+    await rate(phone.view, Rating.Good);
+    await phone.studyUi.load();
+    const latest = phone.studyUi.resume;
+    expect(latest.queueIndex).toBe(2);
+
+    advance(60_000);
+    await scrollAndFlush(mac.view);
+    await mac.studyUi.load();
+    await phone.studyUi.load();
+    expect(phone.studyUi.resume).toEqual(latest);
+    // 다시 열면 이 기기도 다른 기기의 최신 위치를 이어간다.
+    expect(mac.studyUi.resume).toEqual(latest);
+  });
+
+  it("다른 기기가 저장하지 않았으면 스크롤 위치를 그대로 저장한다", async () => {
+    const queue = ["a", "b"];
+    const vault = sharedVault(queue);
+    const { view, studyUi } = vault.device().open();
+    view.startReview(queue);
+    await rate(view, Rating.Good);
+    await studyUi.load();
+    const before = studyUi.resume.updatedAt;
+
+    advance(60_000);
+    await scrollAndFlush(view);
+    await studyUi.load();
+    expect(studyUi.resume.updatedAt).not.toBe(before);
+    expect(studyUi.resume.queueIndex).toBe(1);
+  });
+});
+
+describe("다른 기기의 이어하기를 불러온 뒤의 스크롤 저장", () => {
+  it("불러온 이어하기가 화면의 기준과 다르면 기기 안 사본도 쓰지 않는다", async () => {
+    const queue = ["a", "b", "c"];
+    const vault = sharedVault(queue);
+    const mac = vault.device().open();
+    mac.view.startReview(queue);
+    await rate(mac.view, Rating.Good);
+    await mac.studyUi.load();
+
+    advance(60_000);
+    const phone = vault.device().open();
+    await phone.view.resumeStudy();
+    await rate(phone.view, Rating.Good);
+    await phone.studyUi.load();
+    const latest = phone.studyUi.resume;
+
+    // 맥이 다시 활성화되며 최신 이어하기를 불러온 뒤 예전 화면을 스크롤한다.
+    await mac.studyUi.load();
+    expect(mac.studyUi.resume).toEqual(latest);
+    advance(60_000);
+    const layout = mac.view.contentEl.querySelector(".mia-study-layout");
+    layout.scrollTop = 80;
+    layout.dispatchEvent(new window.Event("scroll"));
+    await vi.advanceTimersByTimeAsync(500);
+    await mac.studyUi.load();
+    expect(mac.studyUi.resume).toEqual(latest);
+    await phone.studyUi.load();
+    expect(phone.studyUi.resume).toEqual(latest);
+  });
+});

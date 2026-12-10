@@ -73,6 +73,11 @@ export class MiaStudyView extends ItemView {
   private readonly session = new StudySessionState();
   /** 이 화면이 마지막으로 저장한 이어하기의 시각. 이어하기 파일이 이 값과 다르면 다른 기기가 그 뒤에 저장한 것이다. */
   private lastSavedResumeAt: string | null = null;
+  /**
+   * 이 화면이 마지막으로 저장하거나 불러온 이어하기의 시각(저장소 기준). 스크롤 같은 자동 저장은 저장소가 아직
+   * 이 시각의 이어하기를 들고 있을 때만 한다. 모르면 null이고, 그동안 자동 저장은 하지 않는다.
+   */
+  private resumeBase: string | null = null;
 
   private get queue(): string[] { return this.session.queue; }
   private set queue(value: string[]) { this.session.queue = value; }
@@ -352,6 +357,10 @@ export class MiaStudyView extends ItemView {
       this.sessionStartedAt = Date.now();
       const saved = this.plugin.studyUi.resume;
       let positionsRestored = false;
+      // 저장된 이어하기와 같은 세션·위치를 복원할 때만 그 이어하기를 자동 저장의 기준으로 삼는다.
+      this.resumeBase = saved && !recoveredRatingId && saved.sessionMode === next.sessionMode && saved.queueIndex === next.queueIndex
+        && saved.queue.length === next.queue.length && saved.queue.every((id, index) => id === next.queue[index])
+        ? this.plugin.studyUi.resumeUpdatedAt : null;
       if (saved?.sessionMode === next.sessionMode && saved.queue.length === next.queue.length
         && saved.queue.every((id, index) => id === next.queue[index])) {
         if (next.sessionMode === "recall") {
@@ -446,7 +455,7 @@ export class MiaStudyView extends ItemView {
     if (this.readingTimer === null) return;
     window.clearTimeout(this.readingTimer); this.readingTimer = null;
     if (this.route !== "study" || this.isMutatingReview || this.closed) return;
-    this.captureReadingPosition(); this.saveStudyPosition(); this.app.workspace.requestSaveLayout();
+    this.captureReadingPosition(); this.saveStudyPosition(undefined, undefined, true); this.app.workspace.requestSaveLayout();
   }
 
   private scheduleReadingSave(): void {
@@ -476,7 +485,7 @@ export class MiaStudyView extends ItemView {
       // A focus event can occur between pointerdown and click. Replacing unchanged
       // controls here drops that first tap; visibility changes still refresh timers.
       const pruned = this.route === "study" && !this.isMutatingReview && this.pruneExternallyRated(false);
-      if (pruned) this.saveStudyPosition();
+      if (pruned) this.saveStudyPosition(undefined, undefined, true);
       const resumeChanged = previousResume !== JSON.stringify(this.plugin.studyUi.resume);
       // Overview pages redraw only when a visible value changed, so a quick app switch does not
       // flash the page or fold its open panels. The study card still refreshes its time-based labels.
@@ -540,10 +549,16 @@ export class MiaStudyView extends ItemView {
     return index;
   }
 
-  private saveStudyPosition(expectedResume?: string, expectedRevision?: number): void {
+  /**
+   * `onlyIfUnchanged`는 스크롤처럼 사용자가 고르지 않은 저장에 쓴다. 이 화면이 저장하거나 불러온 뒤
+   * 다른 기기가 이어하기를 바꿨으면 저장하지 않는다(예전 화면이 최신 위치를 덮어쓰지 않게).
+   */
+  private saveStudyPosition(expectedResume?: string, expectedRevision?: number, onlyIfUnchanged = false): void {
     if (this.blockedSelection) return;
     if (expectedRevision !== undefined && this.plugin.studyUi.resumeRevision !== expectedRevision) return;
     if (expectedResume !== undefined && JSON.stringify(this.plugin.studyUi.resume) !== expectedResume) return;
+    const basedOn = onlyIfUnchanged ? this.resumeBase : undefined;
+    if (basedOn === null || (basedOn !== undefined && basedOn !== this.plugin.studyUi.resumeUpdatedAt)) return;
     if (!this.closed) this.captureReadingPosition();
     const reading = this.readingPosition.key === this.readingKey() ? this.readingPosition : { scrollTop: 0, pageScrollTop: 0, conceptsOpen: false };
     const plan = this.readOnlyBrowse ? null : planLearningQueue(this.queue, this.queueIndex, this.sessionSeed, this.plugin.store.reviews, this.sessionSkipped, new Date(), this.plugin.store.settings.studyManagement.learnAheadMinutes * 60_000);
@@ -556,14 +571,19 @@ export class MiaStudyView extends ItemView {
       attempts: [...this.sessionAttempts].map(([index, attempt]) => ({ index, id: attempt.id, grade: attempt.grade })),
       rated: this.session.ratedIndices(), resumeUpdatedAt: updatedAt,
     });
-    void this.plugin.studyUi.saveResume(complete ? null : {
+    const resume: StudyResume | null = complete ? null : {
       queue: [...this.queue], seed: [...this.sessionSeed], skipped: [...this.sessionSkipped], queueIndex: this.queueIndex,
       answerVisible: this.answerVisible, sessionMode: this.sessionMode, updatedAt,
       scrollTop: reading.scrollTop, pageScrollTop: reading.pageScrollTop, conceptsOpen: reading.conceptsOpen,
       ...(this.focusedReview ? { focusedReview: true } : {}),
       ...(!this.readOnlyBrowse ? { sessionSummary: { startedAt: this.sessionStartedAt, grades: [...this.sessionGrades].map(([id, grade]) => ({ id, grade })) } } : {}),
       ...this.reviewCheckpoint(),
-    }).catch((error: unknown) => new Notice(`이어하기 위치 저장 실패: ${errorMessage(error)}`));
+    };
+    const revisionBefore = this.plugin.studyUi.resumeRevision;
+    const saving = basedOn === undefined ? this.plugin.studyUi.saveResume(resume) : this.plugin.studyUi.saveResume(resume, { basedOn });
+    // 저장소가 이 저장을 받아들였을 때만 기준을 옮긴다.
+    if (this.plugin.studyUi.resumeRevision !== revisionBefore) this.resumeBase = this.plugin.studyUi.resumeUpdatedAt;
+    void saving.catch((error: unknown) => new Notice(`이어하기 위치 저장 실패: ${errorMessage(error)}`));
   }
 
   private async resumeStudy(): Promise<void> {
@@ -575,6 +595,10 @@ export class MiaStudyView extends ItemView {
       const exists = (id: string) => Boolean(this.plugin.index.questionById(id));
       const queue = saved.queue.filter(exists);
       if (!queue.length) {
+        // 읽지 못한 노트가 있으면(iCloud에서 아직 내려받는 중인 문제은행 등) 문제가 지워졌는지 알 수 없으므로 저장된 학습을 남겨 둔다.
+        if (this.plugin.index.diagnostics?.some(diagnostic => diagnostic.code === "read-error")) {
+          new Notice("문제 노트를 아직 읽지 못해 이어갈 수 없습니다. 동기화가 끝난 뒤 다시 시도하세요."); this.render(); return;
+        }
         await this.plugin.studyUi.saveResume(null);
         new Notice("저장된 학습의 문제를 찾을 수 없습니다."); this.render(); return;
       }
@@ -592,7 +616,10 @@ export class MiaStudyView extends ItemView {
         this.focusedReview = saved.sessionMode === "recall" && saved.focusedReview === true;
         this.resetSessionState();
         this.sessionStartedAt = Date.now();
-        if (saved.sessionMode === "recall" && !this.restoreSessionSummary(saved, exists)) this.session.restoredFrontier = index;
+        if (saved.sessionMode === "recall" && !this.restoreSessionSummary(saved, exists)) {
+          this.session.restoredFrontier = index;
+          this.lockRatedWithoutPositions(queue, index, saved.sessionSummary?.startedAt);
+        }
         this.sessionSkipped = new Set(saved.skipped.filter(exists));
       }
       if (advanced) this.restoreCommittedSessionGrade(queue[originalIndex], originalIndex);
@@ -606,6 +633,7 @@ export class MiaStudyView extends ItemView {
       this.resetAnswerClock();
       this.answerVisible = saved.sessionMode === "browse" || (!moved && saved.answerVisible); this.resultShown = false;
       this.stateRestored = true;
+      this.resumeBase = this.plugin.studyUi.resumeUpdatedAt;
       if (advanced || pruned) this.saveStudyPosition();
       this.navigate("study");
     } catch (error) { new Notice(`이어하기 실패: ${errorMessage(error)}`); }
@@ -717,6 +745,28 @@ export class MiaStudyView extends ItemView {
       end = Math.max(end, position + 1);
     }
     return end;
+  }
+
+  /**
+   * 이 기기에 평가 위치 기록이 없는 세션(다른 기기에서 시작한 세션을 처음 이어할 때 등)에서, 지금 위치와 그 뒤 가운데
+   * 이번 세션에 이미 평가한 위치를 잠근다. 문제마다 세션 시작 뒤 평가 수만큼 큐의 앞 차례부터 평가한 것으로 본다.
+   * 다른 기기가 평가한 문제로 되돌아가 저장했어도 같은 평가가 두 번 쌓이지 않게 한다(앞 위치는 restoredFrontier가 잠근다).
+   */
+  private lockRatedWithoutPositions(queue: readonly string[], from: number, startedAt: number | undefined): void {
+    if (startedAt === undefined) return;
+    const remaining = new Map<string, number>();
+    for (const id of new Set(queue)) {
+      const count = (this.plugin.store.getReview(id)?.history ?? []).filter(entry => Date.parse(entry.review) >= startedAt).length;
+      if (count > 0) remaining.set(id, count);
+    }
+    queue.forEach((id, position) => {
+      const count = remaining.get(id) ?? 0;
+      if (count <= 0) return;
+      remaining.set(id, count - 1);
+      if (position < from) return;
+      this.session.restoredAttempts.add(position);
+      this.session.ratedPositions.add(position);
+    });
   }
 
   private restoreCommittedSessionGrade(id: string | undefined, index?: number): void {

@@ -325,7 +325,8 @@ export class QuestionOperations {
       return updatedContent;
     } }, ...links];
     await validateFileChanges(app.vault, writes);
-    await applyFileChanges(app.vault, writes, () => this.host.store.removeReview(question.id, { state: review, removeArchives: true }));
+    // 평가 삭제가 실패하면 문제를 되살리므로, 그 삭제의 미완료 사본도 남기지 않는다(재시도로 기록이 지워지지 않게).
+    await applyFileChanges(app.vault, writes, () => this.host.store.removeReview(question.id, { state: review, removeArchives: true, discardPendingOnFailure: true }));
     await this.host.index.rebuild();
     try {
       if (managed) await this.notes.sync(question.subject, await this.notes.questions(question.subject, new Map([[question.filePath, updatedContent]])));

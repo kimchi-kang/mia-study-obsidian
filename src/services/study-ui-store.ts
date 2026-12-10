@@ -168,6 +168,9 @@ function resumeWrites(app: StudyUiHost, path: string): ResumeWrites {
   return writes;
 }
 
+/** 기준 시각 뒤에 다른 기기가 이어하기를 저장해 자동 저장을 버렸다는 표시. 호출한 쪽에는 오류로 알리지 않는다. */
+class SupersededResumeSave extends Error {}
+
 /** Resume travels with the vault; reading preferences remain local to each device. */
 export class StudyUiStore {
   private currentResume: StudyResume | null = null;
@@ -177,6 +180,8 @@ export class StudyUiStore {
   private loadRevision = 0;
   private filePresent = false;
   private committedUpdatedAt = "1970-01-01T00:00:00.000Z";
+  /** 지금 들고 있는 이어하기(currentResume)의 시각. 저장 요청·불러오기·되돌리기 때 currentResume과 함께 바뀐다. */
+  private currentUpdatedAt = "1970-01-01T00:00:00.000Z";
   private readonly resumeKey: string;
   private writes: Promise<void> = Promise.resolve();
   private readonly preferenceKey: string;
@@ -230,6 +235,8 @@ export class StudyUiStore {
   }
   get hasResumeFile(): boolean { return this.filePresent; }
   get resumeRevision(): number { return this.sharedWrites.checkpointRevision; }
+  /** 지금 들고 있는 이어하기의 시각. 화면은 이 값을 기준으로 삼아, 그 뒤 다른 기기가 바꾼 이어하기를 자동 저장으로 덮어쓰지 않는다. */
+  get resumeUpdatedAt(): string { return this.currentUpdatedAt; }
 
   async load(): Promise<void> {
     const loadRevision = ++this.loadRevision;
@@ -249,10 +256,16 @@ export class StudyUiStore {
       const local = parseStudyResume(checkpoint.resume);
       if ((checkpoint.resume === null || local) && Date.parse(checkpoint.updatedAt) > Date.parse(diskTime)) { chosen = local; updatedAt = checkpoint.updatedAt; }
     }
-    if (revision === this.revision && loadRevision === this.loadRevision) { this.currentResume = chosen; this.committedResume = chosen; this.committedUpdatedAt = updatedAt; this.filePresent = exists; }
+    if (revision === this.revision && loadRevision === this.loadRevision) { this.currentResume = chosen; this.currentUpdatedAt = updatedAt; this.committedResume = chosen; this.committedUpdatedAt = updatedAt; this.filePresent = exists; }
   }
 
-  saveResume(resume: StudyResume | null): Promise<void> {
+  /**
+   * `basedOn`을 주면, 그 시각 뒤에 이 기기나 다른 기기가 이어하기를 바꿨을 때 저장하지 않고 조용히 끝낸다.
+   * 스크롤 위치처럼 사용자가 직접 고르지 않은 저장이 다른 기기의 최신 이어하기를 덮어쓰지 않게 한다.
+   */
+  saveResume(resume: StudyResume | null, options: { basedOn?: string } = {}): Promise<void> {
+    const { basedOn } = options;
+    if (basedOn !== undefined && basedOn !== this.currentUpdatedAt) return Promise.resolve();
     const revision = ++this.revision;
     this.currentResume = resume ? structuredClone(resume) : null;
     const snapshot = this.currentResume;
@@ -261,6 +274,7 @@ export class StudyUiStore {
     // Synchronous device checkpoint survives suspension before an asynchronous cloud write finishes.
     try { this.app.saveLocalStorage(this.resumeKey, checkpoint); }
     catch (error) { this.currentResume = this.committedResume; return Promise.reject(error); }
+    this.currentUpdatedAt = editTime;
     const checkpointRevision = ++this.sharedWrites.checkpointRevision;
     const payload = JSON.stringify(checkpoint, null, 2);
     const write = this.sharedWrites.pending.then(async () => {
@@ -271,6 +285,11 @@ export class StudyUiStore {
         const remote = parseStudyResume(raw.resume);
         if (raw.resume !== null && !remote) throw new Error("이어하기 정보가 손상되었습니다.");
         const remoteTime = "updatedAt" in raw && typeof raw.updatedAt === "string" && Number.isFinite(Date.parse(raw.updatedAt)) ? raw.updatedAt : remote?.updatedAt ?? "1970-01-01T00:00:00.000Z";
+        if (basedOn !== undefined && Date.parse(remoteTime) > Date.parse(basedOn)) {
+          // 기준 시각 뒤에 다른 기기가 저장했다. 그 이어하기를 받아들이고 이번 자동 저장은 버린다.
+          this.committedResume = remote; this.committedUpdatedAt = remoteTime;
+          throw new SupersededResumeSave();
+        }
         if (Date.parse(remoteTime) > Date.parse(editTime)) {
           this.committedResume = remote; this.committedUpdatedAt = remoteTime;
           throw new Error("다른 기기의 더 최근 이어하기 위치가 있어 덮어쓰지 않았습니다. 시작 화면에서 이어하기를 다시 선택하세요.");
@@ -301,9 +320,15 @@ export class StudyUiStore {
     return write.catch((error: unknown) => {
       if (revision === this.revision) {
         this.currentResume = this.committedResume;
+        this.currentUpdatedAt = this.committedUpdatedAt;
         if (checkpointRevision === this.sharedWrites.checkpointRevision) {
           this.app.saveLocalStorage(this.resumeKey, { version: 1, resume: this.committedResume, updatedAt: this.committedUpdatedAt });
         }
+      }
+      if (error instanceof SupersededResumeSave && basedOn !== undefined) {
+        // 화면이 이 저장 시각으로 남긴 평가 위치 기록은 기준 시각으로 되돌린다. 다른 기기의 평가를 이 기기가 아는 것으로 잘못 세지 않게 한다.
+        this.rewindSessionPositions(editTime, basedOn);
+        return;
       }
       throw error;
     });
@@ -343,6 +368,13 @@ export class StudyUiStore {
     if (!record || record.startedAt !== startedAt || record.queue.length !== queue.length
       || record.queue.some((id, index) => id !== queue[index])) return null;
     return record;
+  }
+
+  private rewindSessionPositions(from: string, to: string): void {
+    try {
+      const record = parseSessionPositions(this.app.loadLocalStorage(this.positionsKey));
+      if (record?.resumeUpdatedAt === from) this.app.saveLocalStorage(this.positionsKey, { version: 1, ...record, resumeUpdatedAt: to });
+    } catch { /* 고치지 못하면 다음 이어하기의 잠금 계산이 조금 덜 정확할 뿐이다. */ }
   }
 
   saveSessionPositions(record: StudySessionPositions | null): void {

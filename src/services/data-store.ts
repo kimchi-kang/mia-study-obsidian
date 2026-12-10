@@ -279,6 +279,36 @@ export function parsePluginData(raw: unknown): MiaPluginData {
 
 class ReviewChangedError extends Error {}
 
+const DATA_WRITES = Symbol.for("mia-study:data-writes:v1");
+/** 저장 대기열의 끝. 같은 대기열을 쓰는 저장소는 앞선 저장이 끝난 뒤에야 다음 저장을 시작한다. */
+export interface DataWriteQueue { tail: Promise<void> }
+interface DataWriteHost { [DATA_WRITES]?: DataWriteQueue }
+
+/**
+ * Obsidian 앱에 붙여 둔 data.json 저장 대기열. 플러그인을 다시 켜도(업데이트 등) 앱 객체는 그대로라,
+ * 이전 인스턴스가 끝내지 못한 저장 뒤에 새 인스턴스의 저장이 이어진다. 늦게 끝난 이전 저장이 새 평가를 덮어쓰지 않게 한다.
+ */
+export function sharedDataWriteQueue(app: object): DataWriteQueue {
+  const host: object & DataWriteHost = app;
+  let queue = host[DATA_WRITES];
+  if (!queue) {
+    queue = { tail: Promise.resolve() };
+    Object.defineProperty(host, DATA_WRITES, { value: queue });
+  }
+  return queue;
+}
+
+/** 불러오기 전에 앞선 저장을 기다리는 최대 시간. 끝나지 않는 저장 때문에 플러그인 시작이 멈추지 않게 한다. */
+const LOAD_WAIT_MS = 5000;
+
+function settleWithin(promise: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    const done = (): void => { clearTimeout(timer); resolve(); };
+    promise.then(done, done);
+  });
+}
+
 export interface ReviewRecovery {
   readPending?(): unknown;
   writePending?(data: MiaPluginData | null): void;
@@ -289,7 +319,6 @@ export interface ReviewRecovery {
 
 export class MiaDataStore {
   private data: MiaPluginData = structuredClone(DEFAULT_PLUGIN_DATA);
-  private saveChain: Promise<void> = Promise.resolve();
   private writePending = false;
   private pending: MiaPluginData | null = null;
   private pendingReadFailed = false;
@@ -301,9 +330,15 @@ export class MiaDataStore {
   private unchangedSync: { rawText: string | undefined; data: MiaPluginData } | null = null;
   loadWarnings: string[] = [];
 
-  constructor(private readonly plugin: PluginDataStorage, private readonly recovery?: ReviewRecovery) {}
+  constructor(
+    private readonly plugin: PluginDataStorage,
+    private readonly recovery?: ReviewRecovery,
+    private readonly writes: DataWriteQueue = { tail: Promise.resolve() },
+  ) {}
 
   async load(): Promise<void> {
+    // 플러그인을 다시 켠 직후라면 이전 인스턴스의 저장(미완료 사본 정리 포함)이 끝난 뒤에 읽는다.
+    await settleWithin(this.writes.tail, LOAD_WAIT_MS);
     this.unchangedSync = null;
     this.loadWarnings = [];
     this.recoveryReadFailed = false;
@@ -511,16 +546,19 @@ export class MiaDataStore {
     });
   }
 
-  async removeReview(questionId: string, expected?: { state: QuestionReviewState | undefined; removeArchives?: true }): Promise<void> {
-    if (expected?.removeArchives) await this.removeReviews([questionId], expected);
-    else await this.removeReviewStates([questionId], expected, false);
+  /**
+   * `discardPendingOnFailure`는 실패하면 호출한 쪽이 변경을 되돌리는 작업(문제 삭제)에 쓴다. 파일에 쓰이지 않은 것을
+   * 다시 읽어 확인하면 미완료 사본도 버려, 나중에 재시도해도 되살아난 문제의 기록이 지워지지 않게 한다.
+   */
+  async removeReview(questionId: string, expected?: { state: QuestionReviewState | undefined; removeArchives?: true; discardPendingOnFailure?: true }): Promise<void> {
+    await this.removeReviewStates([questionId], expected, expected?.removeArchives === true, expected?.discardPendingOnFailure === true);
   }
 
   async removeReviews(questionIds: readonly string[], expected?: { state: QuestionReviewState | undefined }): Promise<void> {
     await this.removeReviewStates(questionIds, expected, true);
   }
 
-  private async removeReviewStates(questionIds: readonly string[], expected: { state: QuestionReviewState | undefined } | undefined, removeArchives: boolean): Promise<void> {
+  private async removeReviewStates(questionIds: readonly string[], expected: { state: QuestionReviewState | undefined } | undefined, removeArchives: boolean, discardPendingOnFailure = false): Promise<void> {
     const ids = [...new Set(questionIds)];
     if (!ids.length) return;
     for (const id of ids) assertReviewKey(id);
@@ -544,7 +582,7 @@ export class MiaDataStore {
         delete next.quarantinedReviews[id];
       }
       recordDismissals(next, dismissed);
-    });
+    }, discardPendingOnFailure);
   }
 
   subscribe(listener: () => void): () => void {
@@ -552,7 +590,7 @@ export class MiaDataStore {
     return () => this.listeners.delete(listener);
   }
 
-  private commit(change: (next: MiaPluginData) => void): Promise<void> {
+  private commit(change: (next: MiaPluginData) => void, discardPendingOnFailure = false): Promise<void> {
     return this.enqueue(async () => {
       if (this.pendingReadFailed || this.pending) throw new Error("미완료 저장 사본이 있어 새 변경을 중단했습니다. 시작 화면의 미완료 저장 확인에서 확인·재시도하세요.");
       // Re-read immediately before a write; another device may have updated a different question.
@@ -562,14 +600,14 @@ export class MiaDataStore {
         if (error instanceof ReviewChangedError) { this.data = next; this.emit(); }
         throw error;
       }
-      await this.persist(next);
+      await this.persist(next, discardPendingOnFailure);
       this.data = next;
       this.writeRecovery(next);
       this.emit();
     });
   }
 
-  private async persist(data: MiaPluginData): Promise<void> {
+  private async persist(data: MiaPluginData, discardPendingOnFailure = false): Promise<void> {
     // The vault file is the source of truth. The device-local pending copy is a
     // safety net only, so failing to store it must not block the file write.
     let pendingStored = false;
@@ -593,7 +631,11 @@ export class MiaDataStore {
         let persisted: MiaPluginData;
         try { persisted = parsePluginData(await this.plugin.loadData()); }
         catch { throw error; }
-        if (JSON.stringify(persisted) !== JSON.stringify(data)) throw error;
+        if (JSON.stringify(persisted) !== JSON.stringify(data)) {
+          // 파일에 쓰이지 않은 것을 확인했다. 호출한 쪽이 변경을 되돌리는 작업이면 이 변경의 미완료 사본도 버린다.
+          if (discardPendingOnFailure && pendingStored) this.discardPending();
+          throw error;
+        }
       }
       if (this.recovery?.writePending) {
         // The file is confirmed, so the commit must complete even if the copy cannot be cleared.
@@ -610,6 +652,13 @@ export class MiaDataStore {
         this.pending = null;
       }
     } finally { this.writePending = false; }
+  }
+
+  private discardPending(): void {
+    try {
+      this.recovery?.writePending?.(null);
+      this.pending = null;
+    } catch { /* 지우지 못하면 미완료 사본으로 남고, 시작 화면의 미완료 저장 확인에서 사용자가 고른다. */ }
   }
 
   private writeRecovery(data: MiaPluginData): void {
@@ -630,8 +679,8 @@ export class MiaDataStore {
   }
 
   private enqueue(work: () => Promise<void>): Promise<void> {
-    const write = this.saveChain.then(work);
-    this.saveChain = write.catch(() => undefined);
+    const write = this.writes.tail.then(work);
+    this.writes.tail = write.catch(() => undefined);
     return write;
   }
 

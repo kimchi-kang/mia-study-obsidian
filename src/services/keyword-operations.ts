@@ -151,8 +151,11 @@ export class KeywordOperations {
     }
   }
 
-  /** `target` is the link a question already uses; a folder in it decides where the new note goes. */
-  async saveMeaning(name: string, meaning: string, target = name): Promise<string> {
+  /**
+   * `target` is the link a question already uses; a folder in it decides where the new note goes.
+   * `createOnly`이면 이미 있는 노트는 건드리지 않고 오류를 낸다('키워드 추가'는 기존 뜻을 보여 준 적이 없다).
+   */
+  async saveMeaning(name: string, meaning: string, target = name, options: { createOnly?: boolean } = {}): Promise<string> {
     const { app } = this.host;
     const safeName = validateKeywordName(name);
     validateKeywordMeaning(meaning);
@@ -163,6 +166,7 @@ export class KeywordOperations {
     const existing = app.vault.getAbstractFileByPath(path);
     if (existing instanceof TFolder) throw new Error("키워드 노트 경로가 폴더와 겹칩니다.");
     if (existing instanceof TFile) {
+      if (options.createOnly) throw new Error(`${safeName} 키워드가 이미 있습니다. 기존 뜻을 바꾸려면 키워드 탭에서 그 키워드의 편집을 누르세요.`);
       await app.vault.process(existing, (content) => updateExistingKeywordMeaning(existing.path, content, safeName, meaning));
     } else {
       await app.vault.create(path, createKeywordNote(safeName, meaning));
@@ -175,7 +179,8 @@ export class KeywordOperations {
     const { app } = this.host;
     const name = validateKeywordName(value);
     if (!current || (!current.filePath && current.name === name)) {
-      return this.saveMeaning(name, meaning, current?.target ?? name);
+      // '키워드 추가'(current 없음)는 같은 이름의 노트가 있으면 뜻을 바꾸지 않는다. 빈 뜻으로 저장해 기존 뜻이 지워지는 일을 막는다.
+      return this.saveMeaning(name, meaning, current?.target ?? name, { createOnly: !current });
     }
     const sourcePath = current.filePath;
     const source = sourcePath ? app.vault.getAbstractFileByPath(sourcePath) : null;

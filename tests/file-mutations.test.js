@@ -1041,3 +1041,47 @@ it("preserves an existing meaning on an empty new-reference retry but still perm
   await env.plugin.questions.saveDraftKeywordMeanings({...env.draft,keywordMeanings:[{...item,preserveExistingWhenEmpty:false}]},nextPath);
   expect(readKeywordMeaning(env.contents.get(path))).toBe("");
 });
+
+describe("adding a keyword whose note already exists", () => {
+  const path = "MIA/키워드/표본 분포.md";
+  const original = "# 표본 분포\n\n## 의미\n\n기존 의미\n";
+  async function existingKeyword() {
+    const env = await environment();
+    env.add("MIA/키워드", new TFolder());
+    env.add(path, new TFile());
+    env.contents.set(path, original);
+    return env;
+  }
+
+  it.each(["", "새 의미"])("keeps the existing note when '키워드 추가' reuses its name (meaning %j)", async meaning => {
+    const env = await existingKeyword();
+    await expect(env.plugin.saveKeyword(null, "표본 분포", meaning)).rejects.toThrow(/이미 있습니다/);
+    expect(env.contents.get(path)).toBe(original);
+    expect(env.vault.process).not.toHaveBeenCalled();
+    expect(env.vault.create).not.toHaveBeenCalled();
+  });
+
+  it("still edits the existing note from its keyword card", async () => {
+    const env = await existingKeyword();
+    await env.plugin.saveKeyword({ name: "표본 분포", target: "MIA/키워드/표본 분포", filePath: path }, "표본 분포", "갱신한 의미");
+    expect(readKeywordMeaning(env.contents.get(path))).toBe("갱신한 의미");
+  });
+
+  it("still creates a note for a new keyword", async () => {
+    const env = await environment();
+    await env.plugin.saveKeyword(null, "표집 분포", "표본 통계량의 분포");
+    expect(readKeywordMeaning(env.contents.get("MIA/키워드/표집 분포.md"))).toBe("표본 통계량의 분포");
+  });
+});
+
+describe("question deletion and the pending copy of its review deletion", () => {
+  it("asks the store to drop the pending copy when the review deletion fails and the question is restored", async () => {
+    const env = await connectedEnvironment();
+    const before = new Map(env.contents);
+    env.plugin.store.getReview = () => undefined;
+    env.plugin.store.removeReview = vi.fn().mockRejectedValueOnce(Error("review blocked"));
+    await expect(env.plugin.deleteManagedQuestion(env.plugin.index.questionById("mia-q-one"))).rejects.toThrow();
+    expect(env.plugin.store.removeReview).toHaveBeenCalledWith("mia-q-one", expect.objectContaining({ removeArchives: true, discardPendingOnFailure: true }));
+    expect(env.contents).toEqual(before);
+  });
+});

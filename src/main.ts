@@ -13,7 +13,7 @@ import { MAX_FOLLOW_UPS, planFollowUpChanges } from "./core/follow-up";
 import type { ManagedQuestionDraft } from "./core/managed-question";
 import { MiaSettings, QuestionRecord, QuestionReviewState } from "./core/models";
 import { QuestionMetadataInput, assertQuestionUnchanged } from "./core/question-writer";
-import { MiaDataStore } from "./services/data-store";
+import { MiaDataStore, sharedDataWriteQueue } from "./services/data-store";
 import { FollowUpLinks } from "./services/follow-up-links";
 import { KeywordOperations, type KeywordNoteEntry } from "./services/keyword-operations";
 import { createManagedQuestionEditorSaver } from "./services/managed-question-editor-saver";
@@ -128,7 +128,7 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
       read: () => this.app.loadLocalStorage(recoveryKey),
       write: (data) => this.app.saveLocalStorage(recoveryKey, data),
       onWarning: (message) => { new Notice(`Major Study: ${message}`, 12000); },
-    });
+    }, sharedDataWriteQueue(this.app));
     await this.store.load();
     if (this.unloadRequested) return;
     this.studyUi = portable
