@@ -961,7 +961,7 @@ export class MiaStudyView extends ItemView {
 
   private headerButton(parent: HTMLElement, text: string, cls: string, icon: string, label = text): HTMLButtonElement {
     const button = parent.createEl("button", { cls, attr: { type: "button", "aria-label": label, title: label } });
-    if (this.route === "study") {
+    if (this.route === "study" || Platform.isPhone) {
       setIcon(button.createSpan({ cls: "mia-button-icon", attr: { "aria-hidden": "true" } }), icon);
     }
     button.createSpan({ text, cls: "mia-button-label" });

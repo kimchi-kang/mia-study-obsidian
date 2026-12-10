@@ -189,6 +189,7 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
   const weakNote = root.createEl("p", { cls: "mia-muted mia-weak-note" });
   const resultBar = root.createDiv({ cls: "mia-result-bar" });
   const resultCount = resultBar.createSpan();
+  if (Platform.isPhone) resultBar.appendChild(pageActions);
   const resultActions = resultBar.createDiv({ cls: "mia-inline-actions" });
   const testResults = resultActions.createEl("button", { text: "검색 결과 시험" });
   const browseResults = resultActions.createEl("button", { text: "검색 결과 암기" });
