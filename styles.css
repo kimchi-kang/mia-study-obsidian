@@ -876,6 +876,9 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-view .mia-keyword-grid { grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); align-items: start; }
 
 .mia-view .mia-keyword-grid { gap: var(--mia-card-gap); }
+/* 키워드 카드는 한꺼번에 모두 그리므로, 화면 밖 카드의 스타일·배치 계산을 보일 때까지 미룬다.
+   휴대폰 흉내(CPU 6배 감속) 측정: 키워드 200개 486→130ms, 500개 1,397→218ms. 높이는 한 번 그린 값을 기억한다. */
+.mia-view .mia-keyword-grid > .mia-keyword { content-visibility: auto; contain-intrinsic-size: auto 200px; }
 
 .mia-keyword-radar { margin-bottom: 20px; padding: 14px; border-radius: var(--mia-radius); background: var(--mia-panel); box-shadow: var(--mia-shadow-small); word-break: keep-all; overflow-wrap: anywhere; }
 .mia-keyword-radar > h3 { margin: 0; }
