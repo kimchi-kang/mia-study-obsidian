@@ -8,49 +8,63 @@ import { dirname, join, resolve } from "node:path";
 const repo = resolve(import.meta.dirname, "..");
 const usage = `사용법: node scripts/capture-mobile-screens.mjs [옵션]
   --help                 사용법 출력
+  --device <phone|tablet> 캡처 기기 (기본 phone)
+  --print-config         해석한 설정을 JSON으로 출력
   --list-screens         지원 화면을 캡처 순서대로 출력
   --screens <a,b,...>    지정한 화면만 캡처 (기본 전체)
-  --out <dir>            저장 폴더 (기본 artifacts/mobile-screens/<YYYYMMDD-HHMMSS>)
-  --sizes <WxH,...>      화면 크기 (기본 375x812,390x844)
+  --out <dir>            저장 폴더 (phone 기본 artifacts/mobile-screens/<YYYYMMDD-HHMMSS>,
+                         tablet 기본 artifacts/tablet-screens/<YYYYMMDD-HHMMSS>)
+  --sizes <WxH,...>      화면 크기 (phone 기본 375x812,390x844, tablet 기본 768x1024,820x1180,1180x820)
   --scale <n>            확대 배율 (1~3 정수, 기본 2)
   --obsidian <path>      Obsidian 실행 파일 (기본 /Applications/Obsidian.app/Contents/MacOS/Obsidian)
   --port <n>             CDP 포트 (기본 9333)
   --keep                 임시 폴더 보존
   --prepare-only <dir>   격리 환경만 준비하고 경로를 JSON으로 출력`;
 
-function defaultOutput() {
+function defaultOutput(device) {
   const now = new Date();
   const pad = (value) => String(value).padStart(2, "0");
   const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(pad).join("");
   const time = [now.getHours(), now.getMinutes(), now.getSeconds()].map(pad).join("");
-  return join("artifacts", "mobile-screens", `${date}-${time}`);
+  const folder = device === "tablet" ? "tablet-screens" : "mobile-screens";
+  return join("artifacts", folder, `${date}-${time}`);
 }
 
 function parseArgs(args) {
   const options = {
-    sizes: "375x812,390x844",
+    device: "phone",
     scale: "2",
     obsidian: "/Applications/Obsidian.app/Contents/MacOS/Obsidian",
     port: "9333",
   };
   for (let i = 0; i < args.length; i++) {
     const flag = args[i];
-    if (["--help", "--keep", "--list-screens"].includes(flag)) {
+    if (["--help", "--keep", "--list-screens", "--print-config"].includes(flag)) {
       options[flag.slice(2)] = true;
       continue;
     }
-    if (!["--out", "--sizes", "--scale", "--obsidian", "--port", "--prepare-only", "--screens"].includes(flag)) {
+    if (!["--out", "--sizes", "--scale", "--obsidian", "--port", "--prepare-only", "--screens", "--device"].includes(flag)) {
       throw new Error(`알 수 없는 옵션: ${flag}`);
     }
     const value = args[++i];
     if (!value || value.startsWith("--")) throw new Error(`${flag}에 값을 입력하세요.`);
+    if (flag === "--device" && value !== "phone" && value !== "tablet") {
+      throw new Error("--device는 phone 또는 tablet이어야 합니다.");
+    }
     options[flag.slice(2)] = value;
   }
 
   const selected = options.screens?.split(",").map((name) => name.trim()) ?? screens;
   const unknown = selected.filter((name) => !screens.includes(name));
   if (unknown.length) throw new Error(`알 수 없는 화면: ${unknown.map((name) => JSON.stringify(name)).join(", ")}`);
-  const sizes = options.sizes.split(",");
+  const defaultSizes = options.device === "tablet" ? "768x1024,820x1180,1180x820" : "375x812,390x844";
+  const sizes = (options.sizes ?? defaultSizes).split(",");
+  if (options.device === "tablet") {
+    const tooSmall = sizes.find((size) => (
+      /^\d+x\d+$/.test(size) && Math.min(...size.split("x").map(Number)) < 600
+    ));
+    if (tooSmall) throw new Error(`태블릿 크기는 짧은 변이 600 이상이어야 합니다: ${tooSmall}`);
+  }
   // 너비·높이가 0이면 기기 흉내가 무의미하므로 1 이상 숫자만 받는다.
   if (sizes.some((size) => !/^[1-9]\d{2,3}x[1-9]\d{2,3}$/.test(size))) {
     throw new Error("--sizes는 375x812,390x844처럼 입력하세요.");
@@ -62,7 +76,7 @@ function parseArgs(args) {
   if (!/^\d+$/.test(options.port) || port < 1 || port > 65535) {
     throw new Error("--port는 1~65535 정수여야 합니다.");
   }
-  const out = resolve(options.out ?? defaultOutput());
+  const out = resolve(options.out ?? defaultOutput(options.device));
   // 저장소 루트에 쓰면 플러그인 manifest.json을 캡처 기록으로 덮어쓰므로 막는다.
   if (out === repo) throw new Error("--out에 저장소 루트를 쓸 수 없습니다. 하위 폴더를 지정하세요.");
   return {
@@ -478,9 +492,21 @@ async function setMobile(session, size) {
     await applyDevice(cdp, options, size);
   }
 
-  const missing = await cdp.evaluate(() => ["is-mobile", "is-phone"].filter((name) => !document.body.classList.contains(name)));
-  // 휴대폰 모드가 아니면 캡처가 휴대폰 화면이 아니므로 이 크기 전체를 실패로 처리한다.
-  if (missing.length) throw new Error(`${size} 휴대폰 모드 전환 실패(body 클래스 누락: ${missing.join(", ")})`);
+  const tablet = options.device === "tablet";
+  const problems = await cdp.evaluate((tablet) => {
+    const classes = document.body.classList;
+    const required = ["is-mobile", tablet ? "is-tablet" : "is-phone"];
+    const missing = required.filter((name) => !classes.contains(name));
+    const problems = [];
+    if (missing.length) problems.push(`body 클래스 누락: ${missing.join(", ")}`);
+    if (tablet && classes.contains("is-phone")) problems.push("허용되지 않는 body 클래스: is-phone");
+    return problems;
+  }, [tablet]);
+  // 요청한 기기 모드와 다르면 이 크기 전체를 실패로 처리한다.
+  if (problems.length) {
+    const deviceName = tablet ? "태블릿" : "휴대폰";
+    throw new Error(`${size} ${deviceName} 모드 전환 실패(${problems.join(" / ")})`);
+  }
 }
 
 async function openStudyView(cdp) {
@@ -748,7 +774,8 @@ async function openInterviewScreen(cdp, screen) {
     row.querySelector(".checkbox-container.is-enabled")?.click();
   });
   await click(cdp, `${interviewSetup.selector} button`, "면접 시작");
-  return ".mia-interview-overlay .mia-question-heading";
+  // 질문은 제목 요소가 아니라 질문 카드 안에 그려지므로, 연습 화면의 질문 카드를 기다린다.
+  return ".mia-interview-overlay .mia-interview-practice .mia-interview-question";
 }
 
 const storageScreens = {
@@ -1331,14 +1358,16 @@ async function capture(options) {
       process.off("SIGINT", interrupt);
       process.off("SIGTERM", interrupt);
       await writeManifest(options.out, {
-        createdAt, obsidianVersion: session.version, pluginVersion: pluginManifest.version, shots,
+        createdAt, device: options.device, obsidianVersion: session.version, pluginVersion: pluginManifest.version, shots,
       });
     }
   }
   const ok = shots.filter((shot) => shot.ok).length;
   console.log(`캡처 성공 ${ok}/${shots.length} · ${options.out}`);
-  // 휴대폰에서 숨겨진 화면(skipped)을 뺀 모든 화면이 성공하고 정리까지 끝나야 0으로 끝난다.
-  const complete = shots.every((shot) => shot.ok || shot.skipped) && shots.some((shot) => shot.ok);
+  // 현재 기기에서 건너뛴 화면을 뺀 모든 화면이 성공하고 정리까지 끝나야 0으로 끝난다.
+  // 태블릿은 면접 화면도 보여야 하므로 건너뛴 화면이 있으면 실패로 본다.
+  const skipAllowed = options.device === "phone";
+  const complete = shots.every((shot) => shot.ok || (skipAllowed && shot.skipped)) && shots.some((shot) => shot.ok);
   return complete && !cleanupFailed ? 0 : 1;
 }
 
@@ -1352,6 +1381,11 @@ async function main() {
   }
   if (options.help) {
     console.log(usage);
+    return 0;
+  }
+  if (options["print-config"]) {
+    const { device, sizes, out, screens, scale, port, obsidian } = options;
+    console.log(JSON.stringify({ device, sizes, out, screens, scale, port, obsidian }));
     return 0;
   }
   if (options["list-screens"]) {

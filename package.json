@@ -11,6 +11,7 @@
     "test:watch": "vitest",
     "install:local": "node scripts/install-local.mjs",
     "capture:mobile": "node scripts/capture-mobile-screens.mjs",
+    "capture:tablet": "node scripts/capture-mobile-screens.mjs --device tablet",
     "package:release": "npm run build && node scripts/package-release.mjs"
   },
   "dependencies": {

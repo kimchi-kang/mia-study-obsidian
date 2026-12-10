@@ -26,6 +26,25 @@ Obsidian의 Major Study 설정 등 47개 항목을 처리한다.
 `--prepare-only`는 앱을 실행하지 않고 지정한 경로에 보관함과 설정을 만들며,
 마지막 줄에 두 절대 경로를 JSON으로 출력한다. 새 경로나 빈 폴더를 지정한다.
 
+## 태블릿
+
+```bash
+npm run capture:tablet
+npm run capture:tablet -- --print-config
+npm run capture:tablet -- --screens dashboard,question-detail --sizes 820x1180
+```
+
+`capture:tablet`은 `capture:mobile -- --device tablet`과 같다.
+- 기본 크기는 768x1024·820x1180·1180x820이고, 결과는 `artifacts/tablet-screens/<YYYYMMDD-HHMMSS>`에 저장된다.
+- 짧은 변이 600 미만인 크기는 받지 않는다. 크기마다 body에 `is-mobile`과 `is-tablet`이 있고 `is-phone`이 없는지 확인한다.
+- 태블릿에서는 면접 화면도 보여야 하므로, 건너뛴 화면이 하나라도 있으면 실패(종료 코드 1)로 본다.
+- `manifest.json`에는 `device`가 기록된다.
+- `--print-config`는 앱을 실행하지 않고, 해석한 기기·크기·저장 폴더·화면·배율·포트·Obsidian 경로를 JSON으로 출력한다.
+
+알려진 실패가 있다. 스크립트의 한계이며 플러그인 버그는 아니다. 그래서 지금은 기본 실행이 종료 코드 1로 끝나므로, 화면별 결과는 `manifest.json`에서 확인한다.
+- 내용이 한 화면에 다 들어오는 일부 `*-bottom` 화면은 스크롤할 내용이 없어 실패한다.
+- 가로 1180x820에서는 문제 상세가 모달 대신 오른쪽 패널로 열려, 상세 계열 화면 4개가 실패한다.
+
 기본 CDP 포트 9333이 사용 중이면 `--port`로 다른 포트를 지정한다.
 다른 Obsidian 실행 파일은 `--obsidian`으로 선택한다.
 전체 옵션은 `npm run capture:mobile -- --help`로 확인할 수 있다.
