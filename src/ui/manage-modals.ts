@@ -54,6 +54,8 @@ interface MeaningEdit {
   original: string;
   value?: string;
   loading?: Promise<void>;
+  /** 기존 뜻을 읽지 못했다. 보지 못한 뜻을 덮어쓰지 않도록 이 칸은 잠근다. */
+  failed?: boolean;
   input?: HTMLTextAreaElement;
 }
 
@@ -297,7 +299,7 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
             const field = edit;
             field.loading = this.loadMeaning(keyword, this.newSubject.trim() || this.subject)
               .then(value => { field.original = value; })
-              .catch(error => { new Notice(`키워드 의미를 불러오지 못했습니다: ${errorMessage(error)}`); })
+              .catch(error => { field.failed = true; new Notice(`키워드 의미를 불러오지 못했습니다: ${errorMessage(error)}`); })
               .finally(() => { delete field.loading; });
           }
         }
@@ -307,8 +309,15 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
           text.inputEl.rows = 4;
           text.inputEl.setAttribute("aria-label", `${keyword.label} 의미`);
           text.setValue(field.value ?? field.original).onChange(value => { field.value = value; });
+          // 기존 뜻을 다 읽기 전에는 입력을 막는다. 읽는 중에 쓴 내용이 보지 못한 원래 뜻을 덮어쓰지 않게 한다.
+          const lock = () => {
+            text.inputEl.readOnly = Boolean(field.loading) || Boolean(field.failed);
+            text.inputEl.placeholder = field.loading ? "기존 뜻을 불러오는 중…" : field.failed ? "기존 뜻을 읽지 못해 여기서는 바꿀 수 없습니다." : "";
+          };
+          lock();
           void field.loading?.then(() => {
             if (field.value === undefined) text.setValue(field.original);
+            lock();
           });
         });
       }

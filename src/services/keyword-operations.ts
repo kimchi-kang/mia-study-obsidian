@@ -80,7 +80,7 @@ export class KeywordOperations {
         target: file.path.replace(/\.md$/i, ""),
         filePath: file.path,
       }))
-      .sort((left, right) => left.name.localeCompare(right.name, "ko"));
+      .sort((left, right) => left.name.localeCompare(right.name, "ko", { numeric: true }));
   }
 
   withExistingNote(entry: KeywordNoteEntry): KeywordNoteEntry {

@@ -41,6 +41,7 @@ export function renderStudyHistory(root: HTMLElement, history: StudyHistory): vo
   const weeks = days.length / 7;
   const calendar = section.createDiv({ cls: "mia-history-calendar" });
   const months = calendar.createDiv({ cls: "mia-history-months mia-muted", attr: { "aria-hidden": "true" } });
+  months.style.setProperty("--mia-history-weeks", String(weeks));
   monthLabels(days).forEach((label, column) => {
     if (label) months.createSpan({ text: label }).style.setProperty("--mia-month-column", String(column + 2));
   });

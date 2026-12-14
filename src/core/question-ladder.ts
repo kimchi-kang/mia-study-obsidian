@@ -1,13 +1,12 @@
 import type { QuestionRecord, QuestionType } from "./models";
 import { COMMON_KEYWORDS, RecommendationInternals } from "./recommendation-engine";
+import { compareQuestionHeadings } from "./question-query";
 
 /** 이 유형의 문제를 풀고 나면 바탕 개념(정의·원리) 문제를 먼저 짚어 보라고 권한다. */
 export const LADDER_UPPER_TYPES: ReadonlySet<QuestionType> = new Set(["계산형", "응용형", "예외형"]);
 /** 사다리 아래 칸. 앞에 있을수록 먼저 본다. */
 export const LADDER_FOUNDATION_TYPES: readonly QuestionType[] = ["정의형", "원리형"];
 export const MAX_FOUNDATION_QUESTIONS = 5;
-
-const collator = new Intl.Collator("ko");
 
 function coreKeywords(question: QuestionRecord): Set<string> {
   return new Set(question.coreKeywords
@@ -35,7 +34,7 @@ export function foundationQuestions<T extends QuestionRecord & { id: string }>(
     .sort((left, right) =>
       LADDER_FOUNDATION_TYPES.indexOf(left.question.questionType) - LADDER_FOUNDATION_TYPES.indexOf(right.question.questionType)
       || right.shared - left.shared
-      || collator.compare(left.question.heading, right.question.heading))
+      || compareQuestionHeadings(left.question, right.question))
     .slice(0, Math.max(0, limit))
     .map(({ question }) => question);
 }

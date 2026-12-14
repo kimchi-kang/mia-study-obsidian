@@ -8,6 +8,8 @@ import type { StudyPageContext } from "./study-page-context";
 import { renderCardManagementMenu } from "./card-management-menu";
 import { bindSearchInput } from "./search-input";
 
+/** 키워드 이름의 숫자는 크기대로 비교한다(2진 < 10진). */
+const numericLabels = new Intl.Collator("ko", { numeric: true });
 /** 노트 변경·동기화로 화면을 다시 그려도 검색어와 정렬을 지키도록 화면(뷰)마다 기억한다. */
 const keywordViewState = new WeakMap<StudyPageContext, { query: string; sort: string }>();
 
@@ -68,8 +70,8 @@ export function renderKeywords(ctx: StudyPageContext, root: HTMLElement): void {
       .filter(([, item]) => !query || `${item.keyword.label}\n${item.keyword.target}`.toLocaleLowerCase("ko").includes(query))
       .sort(([left, a], [right, b]) =>
         (sort.value === "weak" ? (scores.get(left) ?? ranked.length) - (scores.get(right) ?? ranked.length) : 0)
-        || b.questions.size - a.questions.size || a.keyword.label.localeCompare(b.keyword.label, "ko"));
-    for (const [, item] of items) {
+        || b.questions.size - a.questions.size || numericLabels.compare(a.keyword.label, b.keyword.label));
+    for (const [key, item] of items) {
       const links = [...item.questions.values()];
       const questions = links.map(link => link.question);
       const coreCount = links.filter(link => link.core).length;
@@ -126,7 +128,7 @@ export function renderKeywords(ctx: StudyPageContext, root: HTMLElement): void {
           text: "문제 탭에서 모아보기",
           attr: { type: "button", "aria-label": `${item.keyword.label} 연결 문제를 문제 탭에서 모아보기` },
         });
-        browseList.addEventListener("click", () => ctx.showKeywordQuestions(item.keyword.label));
+        browseList.addEventListener("click", () => ctx.showKeywordQuestions(item.keyword.label, key));
         let rendered = false;
         details.addEventListener("toggle", () => {
           if (!details.open || rendered) return;

@@ -741,6 +741,10 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
   private async saveKeyword(current: KeywordNoteEntry | null, value: string, meaning: string): Promise<void> {
     const message = await this.keywords.save(current, value, meaning);
     if (message) new Notice(message);
+    // 키워드 노트는 문제 색인 알림이 없어, 연결 문제가 없는 새 키워드는 키워드 탭을 직접 다시 그려야 보인다.
+    for (const leaf of this.app.workspace?.getLeavesOfType(MIA_VIEW_TYPE) ?? []) {
+      if (leaf.view instanceof MiaStudyView) leaf.view.refreshKeywords();
+    }
   }
   private async deleteKeyword(entry: KeywordNoteEntry): Promise<void> {
     const message = await this.keywords.delete(entry);

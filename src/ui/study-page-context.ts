@@ -24,7 +24,8 @@ export interface StudyPageContext {
   navigate(route: MiaRoute): void;
   showDashboard(): void;
   showQuestions(review: ReviewFilter, subject?: string): void;
-  showKeywordQuestions(keyword: string): void;
+  /** key가 있으면 그 키워드 묶음에 연결된 문제만, 없으면 이름이 들어간 문제를 보여 준다. */
+  showKeywordQuestions(keyword: string, key?: string): void;
   openStudySettings(): void;
   /** Pull review records and the resume point that other devices synced into this vault. */
   refreshRecords(): Promise<void>;

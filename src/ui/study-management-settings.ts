@@ -15,6 +15,12 @@ type Save = (action: () => Promise<void>) => Promise<void>;
  * `beforeActions` renders extra sections above the action bar on every render,
  * so the dialog's sticky bar stays the last element in its scroll area.
  */
+/** FSRS 매개변수 입력을 숫자 배열로 읽는다. 빈 칸(끝 쉼표 등)은 0이 아니라 빠진 값으로 세어, "1, 2, …, 20,"은 20개가 된다. */
+export function parseFsrsParameterText(raw: string): number[] {
+  const value = raw.trim();
+  return value ? value.replace(/^\[|\]$/g, "").split(/[\s,]+/).filter(Boolean).map(Number) : [];
+}
+
 export function renderStudyManagementSettings(container: HTMLElement, plugin: MiaStudyPlugin, save: Save, cancel?: () => void, beforeActions?: (parent: HTMLElement) => void): () => void {
   container.addClass("mia-setting-controls");
   let baseline = structuredClone(plugin.store.settings);
@@ -415,9 +421,8 @@ export function renderStudyManagementSettings(container: HTMLElement, plugin: Mi
       }
     });
     validators.push(() => {
-      const value = parameters.trim();
-      const parsed = value ? value.replace(/^\[|\]$/g, "").split(/[\s,]+/).map(Number) : [];
-      if (!validParameters(parsed)) return fail("FSRS-6 매개변수는 유효한 숫자 21개여야 합니다.", parameterInput, true, () => validParameters(parameters.trim() ? parameters.trim().replace(/^\[|\]$/g, "").split(/[\s,]+/).map(Number) : []));
+      const parsed = parseFsrsParameterText(parameters);
+      if (!validParameters(parsed)) return fail("FSRS-6 매개변수는 유효한 숫자 21개여야 합니다.", parameterInput, true, () => validParameters(parseFsrsParameterText(parameters)));
       draft.fsrsParameters = parsed; return true;
     });
     extra.createEl("p", { text: "전체 과목에 같은 설정이 적용됩니다. 이미 예약된 복습일은 유지됩니다. 평가 버튼별 고정 간격을 설정했다면 그 값이 우선합니다.", cls: "setting-item-description" });

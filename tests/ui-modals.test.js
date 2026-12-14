@@ -805,6 +805,21 @@ describe("keyword meaning preservation while editing a question", () => {
     for (const { target } of refs) expect(ui.disk.get(target)).toBe(ui.original.get(target));
     expect(readKeywordMeaning(ui.disk.get("키워드/사분위수"))).toBe("첫 줄\n새 질문에 쓸 둘째 줄");
   });
+
+  it("locks a meaning field until the existing meaning loads, and keeps it locked if loading fails", async () => {
+    let finish;
+    const ui = editor([], [], true, ({ target }) => target === refs[0].target
+      ? new Promise(resolve => { finish = resolve; })
+      : Promise.reject(new Error("읽기 실패")));
+    ui.nameInput("평균, 중앙값");
+    const [loading, failing] = ui.fields();
+    expect(loading.readOnly).toBe(true);
+    await vi.waitFor(() => expect(failing.readOnly).toBe(true));
+    finish(notes[0]);
+    await vi.waitFor(() => expect(ui.fields()[0].readOnly).toBe(false));
+    expect(ui.fields()[0].value).toBe(notes[0]);
+    expect(ui.fields()[1].readOnly).toBe(true);
+  });
 });
 
 it("does not present the FSRS log's previous-review timestamp as a scheduled due date", async () => {

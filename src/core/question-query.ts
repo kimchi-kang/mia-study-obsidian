@@ -1,7 +1,7 @@
 import { isLeech } from "./study-automation";
 import { Rating, State } from "ts-fsrs";
 import { FsrsService, isInterdayReview } from "./fsrs-service";
-import { QuestionRecord, QuestionReviewState, QuestionType } from "./models";
+import { KeywordReference, QuestionRecord, QuestionReviewState, QuestionType } from "./models";
 import { nextStudyDayStart } from "./study-management";
 
 export type ReviewFilter = "all" | "due" | "new" | "again" | "hard" | "good" | "easy" | "weak" | "leech" | "stable" | "today" | "hesitant";
@@ -13,11 +13,19 @@ export interface QuestionQuery {
   questionType: "all" | QuestionType;
   review: ReviewFilter;
   keyword: string;
+  /** 키워드 카드에서 모아볼 때의 키워드 묶음 키. 있으면 이름 부분 일치 대신 이 키워드에 연결된 문제만 고른다. */
+  keywordKey?: string;
   sort: QuestionSort;
   now?: Date;
 }
 
 type RegisteredQuestion = QuestionRecord & { id: string };
+
+/** 키워드 탭은 노트 링크를 경로 끝 이름(소문자)으로 묶는다. */
+export function keywordKey(keyword: KeywordReference): string {
+  const path = keyword.target.split("#")[0]?.replace(/\.md$/i, "").replaceAll("\\", "/") ?? keyword.label;
+  return (path.split("/").at(-1) ?? path).trim().toLocaleLowerCase("ko");
+}
 const DAY_MS = 86_400_000;
 const koreanCollator = new Intl.Collator("ko");
 /** 과목명·제목 안의 숫자를 값으로 비교한다 (2장 < 10장). */
@@ -166,6 +174,11 @@ export function questionNumber(heading: string): number[] | null {
   return match ? match[1]!.split(/\s*[-.]\s*/).map(Number) : null;
 }
 
+/** 제목 비교: Q번호를 숫자로 먼저 보고(Q2 < Q11), 같으면 글자순. 다른 정렬의 동점을 가를 때 쓴다. */
+export function compareQuestionHeadings(left: Pick<QuestionRecord, "heading">, right: Pick<QuestionRecord, "heading">): number {
+  return compareQuestionNumbers(questionNumber(left.heading), questionNumber(right.heading)) || koreanCollator.compare(left.heading, right.heading);
+}
+
 /** 번호 있는 문제가 먼저, 번호는 자리별 숫자 크기로, 같은 앞자리면 짧은 쪽(Q1 < Q1-2)이 먼저. */
 function compareQuestionNumbers(left: number[] | null, right: number[] | null): number {
   if (!left || !right) return left ? -1 : right ? 1 : 0;
@@ -247,7 +260,9 @@ export function queryQuestions(
     if (query.questionType !== "all" && question.questionType !== query.questionType) return false;
     if (!matchesReview(query.review, reviews[question.id], fsrsService, now)) return false;
     if (text && !searchableText(question).includes(text)) return false;
-    if (keyword && !keywordText(question).includes(keyword)) return false;
+    if (query.keywordKey) {
+      if (![...question.coreKeywords, ...question.subKeywords].some(reference => keywordKey(reference) === query.keywordKey)) return false;
+    } else if (keyword && !keywordText(question).includes(keyword)) return false;
     return true;
   });
 

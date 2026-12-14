@@ -30,6 +30,8 @@ export class QuestionListState {
   type: "all" | QuestionType = "all";
   review: ReviewFilter = "all";
   keyword = "";
+  /** 키워드 카드에서 들어왔을 때의 키워드 묶음 키. 키워드 칸을 고치면 비워 이름 검색으로 돌아간다. */
+  keywordKey = "";
   markedOnly = false;
   sort: QuestionSort = "review";
   page = 0;
@@ -46,6 +48,7 @@ export class QuestionListState {
   show(review: ReviewFilter, subject = "all"): void {
     this.text = "";
     this.keyword = "";
+    this.keywordKey = "";
     this.markedOnly = false;
     this.type = "all";
     // Weak questions come most-urgent first, the order the former weak-question page used.
@@ -56,9 +59,10 @@ export class QuestionListState {
     this.page = 0;
   }
 
-  showKeyword(keyword: string): void {
+  showKeyword(keyword: string, key = ""): void {
     this.show("all");
     this.keyword = keyword;
+    this.keywordKey = key;
   }
 }
 
@@ -227,7 +231,7 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
     if (state.type !== "all") active.push([`유형: ${state.type}`, () => { state.type = "all"; type.value = "all"; }]);
     if (state.review !== "all") active.push([`상태: ${reviewOptions.find(([value]) => value === state.review)?.[1] ?? state.review}`, () => applyReview("all")]);
     if (state.markedOnly) active.push(["표시함만", () => { state.markedOnly = false; }]);
-    if (state.keyword) active.push([`키워드: ${state.keyword}`, () => { state.keyword = ""; keyword.value = ""; }]);
+    if (state.keyword) active.push([`키워드: ${state.keyword}`, () => { state.keyword = ""; state.keywordKey = ""; keyword.value = ""; }]);
     for (const [label, clear] of active) {
       const chip = chips.createEl("button", { text: `${label} ×` });
       chip.addEventListener("click", () => { clear(); state.page = 0; renderList("filter"); (chips.querySelector<HTMLElement>("button") ?? search).focus({ preventScroll: true }); });
@@ -236,7 +240,7 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
       const reset = chips.createEl("button", { text: "필터 전체 해제", cls: "mod-warning" });
       reset.addEventListener("click", () => {
         state.text = ""; state.subject = "all"; state.type = "all";
-        state.keyword = ""; state.page = 0; state.markedOnly = false;
+        state.keyword = ""; state.keywordKey = ""; state.page = 0; state.markedOnly = false;
         applyReview("all");
         search.value = ""; subject.value = "all"; type.value = "all"; keyword.value = "";
         renderList("filter");
@@ -429,7 +433,7 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
     const now = new Date();
     const query = {
       text: state.text, subject: state.subject, questionType: state.type, review: state.review,
-      keyword: state.keyword, sort: state.sort,
+      keyword: state.keyword, ...(state.keywordKey ? { keywordKey: state.keywordKey } : {}), sort: state.sort,
     };
     const key = JSON.stringify(query);
     const queriedAt = now.getTime();
@@ -512,7 +516,7 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
   };
   // 칩은 renderList() 안에서 다시 그리므로 여기서는 상태만 바꾼다.
   bindSearchInput(search, value => { state.text = value; state.page = 0; }, () => renderList());
-  bindSearchInput(keyword, value => { state.keyword = value; state.page = 0; }, () => renderList());
+  bindSearchInput(keyword, value => { state.keyword = value; state.keywordKey = ""; state.page = 0; }, () => renderList());
   subject.addEventListener("change", () => { state.subject = subject.value; state.page = 0; renderList("filter"); });
   type.addEventListener("change", () => { state.type = type.value as QuestionListState["type"]; state.page = 0; renderList("filter"); });
   review.addEventListener("change", () => setReviewFilter(review.value as ReviewFilter));

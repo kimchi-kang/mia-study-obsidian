@@ -52,7 +52,7 @@ export class SubjectNotes {
       }
     };
     collect(folder);
-    files.sort((left, right) => Number(right.path === bankPath) - Number(left.path === bankPath) || left.path.localeCompare(right.path, "ko"));
+    files.sort((left, right) => Number(right.path === bankPath) - Number(left.path === bankPath) || left.path.localeCompare(right.path, "ko", { numeric: true }) || (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
     const questions: QuestionRecord[] = [];
     for (const file of files) {
       const reused = written.has(file.path) ? undefined : cached?.(file.path);

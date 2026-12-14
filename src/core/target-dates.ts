@@ -122,7 +122,8 @@ export function summarizeTargetDates(
         if (recall < retention) risks.push({ id: question.id, recall });
       }
     }
-    risks.sort((a, b) => a.recall - b.recall || a.id.localeCompare(b.id));
+    // 회상 확률이 같으면 문제 목록 순서(파일 경로·파일 안 위치)를 지킨다(안정 정렬). ID는 무작위라 순서로 쓰지 않는다.
+    risks.sort((a, b) => a.recall - b.recall);
     return { target, daysUntil: (Date.parse(date) - todayOrdinal) / DAY_MS, total, unstudied,
       averageRecall: total === unstudied ? null : sum / (total - unstudied), risks };
   });

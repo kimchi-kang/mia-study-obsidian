@@ -30,7 +30,7 @@ export class ReviewConflictModal extends Modal {
         for (const entry of review.history) list.createEl("li", { text: `${new Date(entry.review).toLocaleString("ko-KR")} · ${["", "못 암기", "애매", "암기", "너무 쉬움"][entry.rating] ?? "평가"}` });
       }
       const actions = section.createDiv({ cls: "mia-inline-actions" });
-      this.addDeleteButton(actions, "이 보관 기록 지우기", async () => {
+      this.addDeleteButton(actions, reviews.length > 1 ? `이 문제의 보관 기록 ${reviews.length}개 모두 지우기` : "이 보관 기록 지우기", async () => {
         await this.dismiss({ [id]: reviews }, false);
         delete this.conflicts[id];
         section.remove();

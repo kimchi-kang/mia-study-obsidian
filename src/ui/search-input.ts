@@ -19,18 +19,30 @@ export function bindSearchInput(
   let composing = false;
   // 이번 조합 중에 이미 반영한 값. 조합 끝의 값이 같으면 다시 그리지 않는다.
   let composedValue: string | null = null;
+  // 조합 끝에 반영한 값과 시각. 일부 입력기(WebKit 등)는 compositionend 바로 뒤에 같은 값의 input을 한 번 더 보낸다.
+  // 그 직후(0.1초 안)의 같은 값만 건너뛴다. 나중에 같은 말을 붙여 넣는 것은 반영해야 한다.
+  let endedValue: string | null = null;
+  let endedAt = 0;
   const publish = (value: string) => {
     update(value);
     render();
   };
-  input.addEventListener("compositionstart", () => { composing = true; composedValue = null; });
+  input.addEventListener("compositionstart", () => { composing = true; composedValue = null; endedValue = null; });
   input.addEventListener("compositionend", () => {
     composing = false;
     if (input.value !== composedValue) publish(input.value);
     composedValue = null;
+    endedValue = input.value;
+    endedAt = Date.now();
   });
   input.addEventListener("input", () => {
-    if (!composing) { publish(input.value); return; }
+    if (!composing) {
+      const repeated = endedValue !== null && input.value === endedValue && Date.now() - endedAt < 100;
+      endedValue = null;
+      if (!repeated) publish(input.value);
+      return;
+    }
+    endedValue = null;
     if (endsWithLoneJamo(input.value)) return;
     composedValue = input.value;
     publish(input.value);

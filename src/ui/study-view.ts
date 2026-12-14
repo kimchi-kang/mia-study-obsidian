@@ -926,6 +926,11 @@ export class MiaStudyView extends ItemView {
     if (hadFocusInside && focused !== undefined && (!focused || !root.contains(focused))) root.focus({ preventScroll: true });
   }
 
+  /** 키워드 노트는 문제 색인에서 빠지므로, 키워드를 저장한 뒤에는 키워드 탭을 직접 다시 그린다. */
+  refreshKeywords(): void {
+    if (!this.closed && this.route === "keywords") this.render();
+  }
+
   /** 명령 팔레트나 다른 화면에서 야간 모드를 바꾸면 다시 그리지 않고 표시만 맞춘다. */
   refreshNight(): void {
     if (this.closed) return;
@@ -1069,8 +1074,8 @@ export class MiaStudyView extends ItemView {
       navigate: (route) => view.navigate(route),
       showDashboard: () => view.showDashboard(),
       showQuestions: (review, subject) => view.showQuestions(review, subject),
-      showKeywordQuestions: keyword => {
-        view.questionList.showKeyword(keyword);
+      showKeywordQuestions: (keyword, key) => {
+        view.questionList.showKeyword(keyword, key);
         view.navigate("questions");
       },
       openStudySettings: () => view.openStudySettings(),

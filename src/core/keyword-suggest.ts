@@ -34,7 +34,7 @@ export function keywordSuggestions(value: string, names: readonly string[], limi
     else if (normalized.includes(query)) matches.push(name);
   }
 
-  const compare = (a: string, b: string) => a.localeCompare(b, "ko");
+  const compare = new Intl.Collator("ko", { numeric: true }).compare;
   return [...prefixes.sort(compare), ...matches.sort(compare)].slice(0, limit);
 }
 

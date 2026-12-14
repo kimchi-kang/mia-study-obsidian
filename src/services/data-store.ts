@@ -579,7 +579,8 @@ export class MiaDataStore {
         }
         next.reviewVersions[id] = revision;
         delete next.reviews[id];
-        delete next.quarantinedReviews[id];
+        // 손상돼 격리한 옛 기록은 문제 삭제·기록 정리(removeArchives)에서만 지운다. 평가 취소로는 지우지 않는다.
+        if (removeArchives) delete next.quarantinedReviews[id];
       }
       recordDismissals(next, dismissed);
     }, discardPendingOnFailure);

@@ -118,6 +118,8 @@ button.mia-progress-stat { cursor: pointer; }
 .mia-filter-panel:not([open]) > summary::after { content: "펼치기"; }
 .mia-filter-panel[open] > summary::after { content: "접기"; }
 .is-mobile .mia-filter-panel > summary { display: flex; }
+/* 좁은 창에서 접은 뒤 창을 넓혀도 다시 펼칠 수 있게, 접혀 있으면 넓은 화면에서도 제목 줄을 보인다. */
+.mia-filter-panel:not([open]) > summary { display: flex; }
 .mia-result-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; color: var(--text-muted); }
 .mia-filter-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .mia-pagination { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 16px; }
@@ -570,10 +572,10 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 /* 같은 이유로 글자가 이미 보이는 곳(문제 제목, 키워드 이름, 상단 탭, 설정 토글, 연속 학습일, 타이머)과
    안쪽 아무 데나 올려도 묶음 이름이 뜨던 넓은 영역(학습 설정 모드 묶음, 면접 화면 전체)의 말풍선을 끈다.
    title도 있는 요소는 브라우저 기본 말풍선이 따로 떠 두 개가 겹치므로 Obsidian 말풍선만 끄고 title 하나를 남긴다.
-   면접 화면은 바깥 상자에 주면 안쪽 아이콘 버튼까지 상속되므로, 이름이 붙은 안쪽 요소는 다시 풀어 준다. */
+   면접 화면은 바깥 상자에 주면 안쪽 아이콘 버튼까지 상속되므로, 이름이 붙은 안쪽 버튼만 다시 풀어 준다(문제 선택 줄·설명창 같은 넓은 영역은 끈 채로 둔다). */
 :is(.mia-view, .mia-keyboard-settings, .mia-study-management-settings, .modal:where([class*="mia-"])) :is(.mia-row-body > strong[role="button"], .mia-keyword strong[role="button"], .mia-radar-name, .mia-keyword-chips button, .mia-interview-chip, .mia-nav button, .mia-settings-modes, .checkbox-container[aria-label], .mia-hero-streak, .mia-answer-timer, [aria-label][title]) { --no-tooltip: true; }
 .mia-interview-overlay { --no-tooltip: true; }
-.mia-interview-overlay [aria-label]:not(.mia-interview-chip, [title]) { --no-tooltip: initial; }
+.mia-interview-overlay button[aria-label]:not(.mia-interview-chip, [title]) { --no-tooltip: initial; }
 
 /* MIA 설정 탭은 Obsidian 설정 창 안에 그려지므로, 밝은 테마에서도 설정 카드·글자가 MIA 어두운 색을 쓰게 Obsidian 색 변수를 맞춘다. */
 .mia-keyboard-settings { color-scheme: dark; --background-primary: var(--mia-bg); --background-primary-alt: var(--mia-panel); --background-secondary: var(--mia-panel); --background-secondary-alt: var(--mia-panel); --background-modifier-border: var(--mia-line); --background-modifier-form-field: var(--mia-surface); --text-normal: var(--mia-ink); --text-muted: var(--mia-muted); --text-faint: var(--mia-muted); --setting-items-background: var(--mia-panel); color: var(--mia-ink); }
@@ -775,8 +777,9 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
   box-shadow: var(--mia-shadow-inset);
 }
 .mia-history-weekday { align-self: center; line-height: 1; }
-/* 달 이름 줄: 잔디 격자와 같은 열 구성(요일 머리 + 주 열)이라 이름이 그 달이 시작되는 주 위에 놓인다. */
-.mia-history-months { box-sizing: border-box; inline-size: 100%; max-inline-size: calc(1.25rem + 268px); display: grid; grid-template-columns: 1.25rem; grid-auto-columns: minmax(0, 1fr); gap: 3px; padding-inline: 8px; font-size: max(12px, var(--font-ui-smaller)); line-height: 1.2; }
+/* 달 이름 줄: 잔디 격자와 같은 열 구성(요일 머리 + 주 열)이라 이름이 그 달이 시작되는 주 위에 놓인다.
+   마지막 이름 뒤의 빈 주까지 열을 미리 만들어 둬야 열 폭이 잔디 격자와 같아진다(--mia-history-weeks는 화면 코드가 넣는다). */
+.mia-history-months { box-sizing: border-box; inline-size: 100%; max-inline-size: calc(1.25rem + 268px); display: grid; grid-template-columns: 1.25rem repeat(var(--mia-history-weeks, 12), minmax(0, 1fr)); gap: 3px; padding-inline: 8px; font-size: max(12px, var(--font-ui-smaller)); line-height: 1.2; }
 .mia-history-months > span { grid-row: 1; grid-column: var(--mia-month-column); white-space: nowrap; }
 .mia-history-calendar { display: grid; gap: 6px; min-width: 0; }
 .mia-history-cell.mia-history-today { outline: 1px solid var(--mia-accent-text); outline-offset: 1px; }
@@ -2518,7 +2521,8 @@ body.is-phone.mia-phone-navbar-hidden .mobile-navbar { display: none; }
 .mia-view[data-device="phone"].mia-route-study .mia-card-header .mia-session-edit-actions { position: absolute; top: 8px; right: 8px; margin: 0; z-index: 1; }
 .mia-view[data-device="phone"].mia-route-study .mia-card-header .mia-card-context { float: right; box-sizing: border-box; max-width: calc(100% - 130px); margin: 2px 64px 0 8px; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; text-align: right; font-size: 11px; line-height: 1.3; }
 .mia-view[data-device="phone"].mia-route-study .mia-study-card .mia-card-label { margin-bottom: 4px; }
-.mia-view[data-device="phone"].mia-route-study .mia-study-card .mia-question-section > h2 { clear: both; margin: 0 0 8px; font-size: clamp(19px, 5.4vw, 22px); line-height: 1.35; }
+/* 글자 크기는 보기 설정(작게·보통·크게)을 따른다. 보통(25px)일 때 19~22px로 예전과 같다. */
+.mia-view[data-device="phone"].mia-route-study .mia-study-card .mia-question-section > h2 { clear: both; margin: 0 0 8px; font-size: clamp(calc(var(--mia-reading-title) * .76), 5.4vw, calc(var(--mia-reading-title) * .88)); line-height: 1.35; }
 /* 모서리 편집 버튼은 제목 첫 줄과만 겹친다. 첫 줄에만 버튼 폭만큼 자리를 비워 두고 둘째 줄부터는 카드 폭을 다 쓴다. */
 .mia-view[data-device="phone"].mia-route-study .mia-study-card .mia-question-section > h2::before { content: ""; float: right; width: 52px; height: 1em; }
 .mia-view[data-device="phone"].mia-route-study .mia-recall-prompt { margin: 8px 0 4px; }

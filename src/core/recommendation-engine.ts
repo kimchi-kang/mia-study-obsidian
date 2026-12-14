@@ -3,6 +3,7 @@ import type { StudyManagementSettings } from "./models";
 import { Rating } from "ts-fsrs";
 import { FsrsService } from "./fsrs-service";
 import { QUESTION_TYPES, QuestionRecord, QuestionReviewState } from "./models";
+import { compareQuestionHeadings } from "./question-query";
 
 export interface QuestionRecommendation {
   question: QuestionRecord;
@@ -90,7 +91,7 @@ export function recommendQuestions(
       return direct || score >= 5 ? { question: candidate, score, reasons } : null;
     })
     .filter((item): item is QuestionRecommendation => item !== null)
-    .sort((left, right) => right.score - left.score || left.question.heading.localeCompare(right.question.heading, "ko"))
+    .sort((left, right) => right.score - left.score || compareQuestionHeadings(left.question, right.question))
     .slice(0, limit);
 }
 

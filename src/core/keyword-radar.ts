@@ -1,15 +1,12 @@
 import { Rating } from "ts-fsrs";
 import type { FsrsService } from "./fsrs-service";
 import type { KeywordReference, QuestionRecord, QuestionReviewState } from "./models";
-import { hasWeakRating } from "./question-query";
+import { hasWeakRating, keywordKey } from "./question-query";
 
 type RegisteredQuestion = QuestionRecord & { id: string };
 
 /** The keyword page groups note links by the normalized target basename. */
-export function keywordKey(keyword: KeywordReference): string {
-  const path = keyword.target.split("#")[0]?.replace(/\.md$/i, "").replaceAll("\\", "/") ?? keyword.label;
-  return (path.split("/").at(-1) ?? path).trim().toLocaleLowerCase("ko");
-}
+export { keywordKey };
 
 export function groupKeywordQuestions(questions: readonly RegisteredQuestion[]) {
   const groups = new Map<string, {
@@ -78,9 +75,10 @@ export function rankKeywordWeakness(
     // groups dominate. Core links carry 20% more weight in the recall deficit.
     // A logarithm keeps a long lapse history from swamping current recall.
     const score = weightedDeficit / Math.sqrt(weightSum) + 0.1 * Math.log1p(lapses);
-    links.sort((a, b) => (a.recall ?? Infinity) - (b.recall ?? Infinity) || a.id.localeCompare(b.id));
+    // 회상 확률이 같으면 문제 목록 순서를 지킨다(안정 정렬). ID는 무작위라 순서로 쓰지 않는다.
+    links.sort((a, b) => (a.recall ?? Infinity) - (b.recall ?? Infinity));
     ranked.push({ key, label: noteNames.get(key) ?? group.keyword.label, total: links.length, studied,
       averageRecall: totalRecall / studied, lapses, again, hard, score, questionIds: links.map(link => link.id) });
   }
-  return ranked.sort((a, b) => b.score - a.score || a.label.localeCompare(b.label, "ko") || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  return ranked.sort((a, b) => b.score - a.score || a.label.localeCompare(b.label, "ko", { numeric: true }) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
