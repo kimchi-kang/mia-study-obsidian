@@ -2027,7 +2027,7 @@ describe("bounded question results and Markdown resource lifetime", () => {
       expect(ui.view.readingRenders).toHaveLength(0);
     } finally { render.mockRestore(); }
   });
-  it("refreshes a narrowed last page after edits and keeps IME composition from publishing intermediate results", async () => {
+  it("refreshes a narrowed last page after edits and publishes IME composition live except for a trailing lone jamo", async () => {
     const ui = library();
     await ui.exactButton("다음 50개").click();
     await ui.exactButton("다음 50개").click();
@@ -2035,8 +2035,12 @@ describe("bounded question results and Markdown resource lifetime", () => {
     ui.view.render();
     expect(ui.rows()).toHaveLength(21);
     const search = ui.view.contentEl.querySelectorAll("input").find(node => node.attrs["aria-label"] === "질문 검색");
-    search.handlers.get("compositionstart")(); search.value = "새로운"; search.handlers.get("input")();
+    // 낱자로 끝나는 조합 중간("새로ㅇ")은 결과를 0개로 깜빡이지 않게 건너뛴다.
+    search.handlers.get("compositionstart")(); search.value = "새로ㅇ"; search.handlers.get("input")();
     expect(ui.rows()).toHaveLength(21);
+    // 완성된 글자까지는 조합이 끝나기 전에도 바로 반영해 한 글자 늦게 따라오지 않는다.
+    search.value = "새로운"; search.handlers.get("input")();
+    expect(ui.rows()).toHaveLength(1);
     search.handlers.get("compositionend")();
     expect(ui.rows()).toHaveLength(1);
     expect(ui.rows()[0].content).toContain("문제 120");
