@@ -135,3 +135,15 @@ describe("index asynchronous updates", () => {
     expect(index.registered).toEqual([]); index.stop();
   });
 });
+
+describe("index order", () => {
+  it("lists questions by file path regardless of the order the device reports files", async () => {
+    const { index, reads } = indexHarness();
+    const numbered = (id: string) => `### ${id}\n\n> [!question] 문제\n> 질문\n\n^mia-q-${id}\n\n#### 정답\n\n정답`;
+    const later = index.refreshFile({ path: "지리학/10.md", extension: "md" } as TFile);
+    const earlier = index.refreshFile({ path: "지리학/2.md", extension: "md" } as TFile);
+    reads[0]!(numbered("ten")); await later;
+    reads[1]!(numbered("two")); await earlier;
+    expect(index.registered.map(question => question.filePath)).toEqual(["지리학/2.md", "지리학/10.md"]);
+  });
+});

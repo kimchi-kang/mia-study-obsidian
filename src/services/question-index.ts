@@ -74,6 +74,8 @@ const BURST_NOTIFY_MS = 2000;
 const BURST_FILE_COUNT = 10;
 /** 전체 색인에서 동시에 읽는 노트 수. 수천 개를 한꺼번에 읽으면 휴대폰에서 메모리·디스크가 막힌다. */
 const REBUILD_READ_CONCURRENCY = 16;
+/** 파일 목록 순서는 기기마다 다르다(데스크톱·모바일). 색인 결과는 경로 순으로 고정해 어느 기기에서나 같게 한다. */
+const filePathCollator = new Intl.Collator("ko", { numeric: true });
 /** 색인 진행률 알림 간격(ms). */
 const PROGRESS_NOTIFY_MS = 250;
 
@@ -312,7 +314,9 @@ export class QuestionIndex {
 
   private get snapshot(): NonNullable<QuestionIndex["cachedSnapshot"]> {
     if (this.cachedSnapshot) return this.cachedSnapshot;
-    const all = [...this.byFile.values()].flatMap(file => file.questions);
+    const all = [...this.byFile.values()]
+      .sort((left, right) => filePathCollator.compare(left.filePath, right.filePath) || (left.filePath < right.filePath ? -1 : left.filePath > right.filePath ? 1 : 0))
+      .flatMap(file => file.questions);
     const registered = uniqueRegisteredQuestions(all);
     const diagnostics = [...this.byFile.values()].flatMap(file => file.diagnostics);
     const locations = new Map<string, RegisteredQuestion[]>();

@@ -251,7 +251,14 @@ export function queryQuestions(
     return true;
   });
 
-  const compareHeadings = (left: RegisteredQuestion, right: RegisteredQuestion) => koreanCollator.compare(left.heading, right.heading);
+  // 제목 비교는 Q번호를 숫자로 본다(Q2가 Q11보다 먼저). 복습 우선 등에서 동점일 때도 이 순서가 된다.
+  const numbers = new Map<RegisteredQuestion, number[] | null>();
+  const numberOf = (question: RegisteredQuestion) => {
+    if (!numbers.has(question)) numbers.set(question, questionNumber(question.heading));
+    return numbers.get(question)!;
+  };
+  const compareHeadings = (left: RegisteredQuestion, right: RegisteredQuestion) =>
+    compareQuestionNumbers(numberOf(left), numberOf(right)) || koreanCollator.compare(left.heading, right.heading);
   const sort = query.sort;
   if (sort === "title") return filtered.sort(compareHeadings);
   if (sort === "number") {

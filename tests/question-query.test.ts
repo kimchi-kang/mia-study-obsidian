@@ -135,3 +135,13 @@ describe("순서대로 암기 순서", () => {
     expect(orderByQuestionNumber(listed).map(question => question.id)).toEqual(["b", "a"]);
   });
 });
+
+describe("heading tie-break", () => {
+  it("orders tied questions by Q number instead of text, as when opening a subject from the progress page", () => {
+    const listed = ["Q12. 축척", "Q2. 경도", "Q11. 등고선", "Q1-1. ↳ 위도선", "Q1. 위도"].map((heading, index) => question(`q${index}`, { heading }));
+    const order = (sort: "review" | "title") => queryQuestions(listed, {}, fsrs, { text: "", subject: "all", questionType: "all", review: "all", keyword: "", sort })
+      .map(item => item.heading.split(".")[0]);
+    expect(order("review")).toEqual(["Q1", "Q1-1", "Q2", "Q11", "Q12"]);
+    expect(order("title")).toEqual(["Q1", "Q1-1", "Q2", "Q11", "Q12"]);
+  });
+});

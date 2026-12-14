@@ -11,7 +11,7 @@ import { StudyGrade } from "../core/fsrs-service";
 import { planLearningQueue } from "../core/learning-queue";
 import { KeywordReference, QuestionRecord, QuestionReviewState } from "../core/models";
 import { MiaRoute, MiaSessionMode, ReviewCheckpoint, parseMiaNavigationState } from "../core/navigation";
-import type { ReviewFilter } from "../core/question-query";
+import { orderByQuestionNumber, type ReviewFilter } from "../core/question-query";
 import { buildReviewQueue, planSelectedReview, recommendQuestions, type ReviewQueueExclusion, type ReviewQueueOptions } from "../core/recommendation-engine";
 import { errorMessage, reportUiFailure } from "./error-message";
 import { bindKeyboardViewport, KeyboardViewportBinding } from "./mobile-keyboard";
@@ -295,6 +295,12 @@ export class MiaStudyView extends ItemView {
       const found = new Set(eligibleIds);
       this.queue = [...requestedIds].filter((id) => found.has(id));
     } else this.queue = eligibleIds;
+    // 「순서대로」 암기는 어느 버튼에서 시작해도 과목별 Q번호 순이다. 번호 없는 문제는 넘겨받은 순서를 지킨다.
+    if (sequential && !this.focusedReview) {
+      const byId = new Map(scope.map((question) => [question.id, question]));
+      const listed = this.queue.flatMap((id) => { const question = byId.get(id); return question ? [question] : []; });
+      if (listed.length === this.queue.length) this.queue = orderByQuestionNumber(listed).map((question) => question.id);
+    }
     this.sessionSeed = [...this.queue];
     if (this.route !== "study") this.sessionOrigin = this.route;
     this.queueIndex = 0;

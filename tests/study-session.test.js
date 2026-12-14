@@ -1450,6 +1450,24 @@ describe("memorization ordering and back navigation", () => {
     expect(ui.view.getState().queue).toEqual(["q1", "q2", "q10"]);
   });
 
+  it("orders sequential memorization by Q number from every start button", () => {
+    const ui = setup({ start: false });
+    const [base] = ui.plugin.index.registered;
+    ui.plugin.index.registered = [
+      { ...base, id: "q10", heading: "Q10. 축척" },
+      { ...base, id: "plain", heading: "등고선" },
+      { ...base, id: "q2", heading: "Q2. 경도" },
+      { ...base, id: "q1", heading: "Q1. 위도" },
+    ];
+    ui.plugin.studyUi.updateAppearance({ memorizationOrder: "sequential" });
+    ui.view.startReview(undefined, "browse");
+    expect(ui.view.getState().queue).toEqual(["q1", "q2", "q10", "plain"]);
+    ui.view.startReview(["q10", "plain", "q1"], "browse");
+    expect(ui.view.getState().queue).toEqual(["q1", "q10", "plain"]);
+    ui.view.startReview(["q10", "q1"], "recall", true);
+    expect(ui.view.getState().queue).toEqual(["q10", "q1"]);
+  });
+
   it("deduplicates explicit sequential IDs without changing random browse or the exam order", () => {
     const ui = setup({ start: false, linked: true });
     const registered = ui.plugin.index.registered.map(question => question.id);
