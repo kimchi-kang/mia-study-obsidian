@@ -4556,5 +4556,16 @@
         false
       ]
     ]
+  },
+  {
+    "context": [],
+    "selector": ":is(.mia-view, .mia-keyboard-settings, .mia-study-management-settings, .modal:where([class*=\"mia-\"])) :is(.mia-row-body > strong[role=\"button\"], .mia-keyword strong[role=\"button\"], .mia-radar-name, .mia-keyword-chips button, .mia-interview-chip, .mia-nav button, .mia-settings-modes, .checkbox-container[aria-label], .mia-hero-streak, .mia-answer-timer, [aria-label][title])",
+    "declarations": [
+      [
+        "--no-tooltip",
+        "true",
+        false
+      ]
+    ]
   }
 ]

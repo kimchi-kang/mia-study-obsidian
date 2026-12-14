@@ -85,8 +85,10 @@ it("후보를 누르지 않은 조합은 조합 끝 값을 그대로 둔다", as
 it("입력·선택칸에만 Obsidian 마우스 말풍선을 끄고, 바깥 상자에는 주지 않아 아이콘 버튼 말풍선은 남긴다", () => {
   const rules = [];
   postcss.parse(readFileSync(new URL("../styles.css", import.meta.url), "utf8")).walkDecls("--no-tooltip", decl => rules.push(decl.parent));
-  expect(rules).toHaveLength(1);
-  const [rule] = rules;
+  // 입력·선택칸 규칙(다른 화면의 말풍선 규칙은 tooltip-suppression.test.js가 검사한다).
+  const fieldRules = rules.filter(candidate => candidate.selector.includes("select, textarea"));
+  expect(fieldRules).toHaveLength(1);
+  const [rule] = fieldRules;
   expect(rule.nodes.find(node => node.prop === "--no-tooltip").value).toBe("true");
   // 상속되는 사용자 정의 속성이므로 마지막 대상이 칸 자체여야 한다.
   expect(rule.selector).toMatch(/:is\(select, textarea, input:not\(\[type="checkbox"\], \[type="radio"\], \[type="range"\]\)\)$/);
