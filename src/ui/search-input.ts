@@ -1,5 +1,10 @@
 /** 낱자(ㄱ~ㅣ 호환 자모)로 끝나는지. "콘ㅂ"처럼 받침·초성만 친 순간이다. */
-const TRAILING_JAMO = /[ㄱ-ㆎ]$/;
+const TRAILING_JAMO = /[\u3131-\u318E]$/;
+
+/** 한글 조합 중 이 값으로 검색하면 결과가 잠깐 0개로 깜빡이는지(낱자로 끝나는지). */
+export function endsWithLoneJamo(value: string): boolean {
+  return TRAILING_JAMO.test(value);
+}
 
 /**
  * 검색 입력 공통 처리. 한글 조합(IME) 중에도 완성된 글자까지는 바로 반영해
@@ -26,7 +31,7 @@ export function bindSearchInput(
   });
   input.addEventListener("input", () => {
     if (!composing) { publish(input.value); return; }
-    if (TRAILING_JAMO.test(input.value)) return;
+    if (endsWithLoneJamo(input.value)) return;
     composedValue = input.value;
     publish(input.value);
   });

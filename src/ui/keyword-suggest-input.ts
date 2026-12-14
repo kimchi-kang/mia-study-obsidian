@@ -36,6 +36,26 @@ export function attachKeywordSuggestions(
     list.empty();
     list.hidden = true;
   };
+  const publish = () => {
+    const Event = input.ownerDocument.defaultView!.Event;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  // 한글 조합 중에 후보를 누르면(누를 때 포커스를 지키므로 조합이 이어진다) 조합이 끝나면서
+  // 입력기가 남은 글자를 뒤늦게 넣어 "콘볼루션볼"처럼 겹칠 수 있다. 고른 값을 기억했다가 조합 끝에 되돌린다.
+  let composing = false;
+  let chosenValue: string | null = null;
+  input.addEventListener("compositionstart", () => { composing = true; chosenValue = null; });
+  input.addEventListener("compositionend", () => {
+    composing = false;
+    const chosen = chosenValue;
+    chosenValue = null;
+    if (chosen === null || input.value === chosen) return;
+    input.value = chosen;
+    input.setSelectionRange?.(chosen.length, chosen.length);
+    publish();
+    hide();
+  });
   input.addEventListener("input", () => {
     const suggestions = keywordSuggestions(input.value, names, 8, otherInputs());
     list.empty();
@@ -43,10 +63,10 @@ export function attachKeywordSuggestions(
       const button = list.createEl("button", { text: name, attr: { type: "button", role: "option" } });
       button.addEventListener("mousedown", (event) => event.preventDefault());
       button.addEventListener("click", () => {
-        input.value = applyKeywordSuggestion(input.value, name);
-        const Event = input.ownerDocument.defaultView!.Event;
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        input.dispatchEvent(new Event("change", { bubbles: true }));
+        const next = applyKeywordSuggestion(input.value, name);
+        if (composing) chosenValue = next;
+        input.value = next;
+        publish();
         hide();
         input.focus();
       });

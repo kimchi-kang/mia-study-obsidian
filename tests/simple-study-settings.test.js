@@ -622,3 +622,14 @@ describe("maximum interval restore button", () => {
     ui.edit("최대 복습 간격(일)", 400); expect(reset.hidden).toBe(false);
   });
 });
+
+it('한글 조합을 끝내는 Enter로는 이름 변경을 마치지 않고, 조합이 끝난 뒤 Enter에서 마친다',async()=>{
+ const ui=await setup(DEFAULT_SETTINGS);ui.edit('내 설정 이름','평일');ui.click('현재 입력을 내 설정으로 보관');await ui.save();
+ ui.find('평일 이름 변경').click();ui.edit('평일 새 이름','주말');
+ const input=ui.find('평일 새 이름');
+ const composingEnter=new ui.dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true,isComposing:true});
+ input.dispatchEvent(composingEnter);
+ expect(composingEnter.defaultPrevented).toBe(false);expect(ui.find('평일 새 이름')).toBe(input);
+ input.dispatchEvent(new ui.dom.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+ expect(ui.find('평일 새 이름')).toBeNull();expect(ui.find('주말 이름 변경')).toBeTruthy();
+});

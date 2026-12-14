@@ -514,7 +514,7 @@ export function renderStudyManagementSettings(container: HTMLElement, plugin: Mi
           const input = editor.createEl("input", { attr: { type: "text", maxlength: "80", "aria-label": `${label} 새 이름` } });
           input.value = profile.name; renameDraft = { profile, input };
           input.addEventListener("input", () => changed());
-          input.addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); finishRename(); } });
+          input.addEventListener("keydown", event => { if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); finishRename(); } });
           editor.createEl("button", { text: "변경 완료", attr: { type: "button" } }).addEventListener("click", finishRename);
           editor.createEl("button", { text: "이름 변경 취소", attr: { type: "button" } }).addEventListener("click", () => {
             renameDraft = undefined; showProfiles(); renameButtons.get(profile.id)?.focus();

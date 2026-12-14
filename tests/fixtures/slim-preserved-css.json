@@ -4545,5 +4545,16 @@
         false
       ]
     ]
+  },
+  {
+    "context": [],
+    "selector": ":is(.mia-view, .mia-keyboard-settings, .mia-study-management-settings, .modal:where([class*=\"mia-\"])) :is(select, textarea, input:not([type=\"checkbox\"], [type=\"radio\"], [type=\"range\"]))",
+    "declarations": [
+      [
+        "--no-tooltip",
+        "true",
+        false
+      ]
+    ]
   }
 ]

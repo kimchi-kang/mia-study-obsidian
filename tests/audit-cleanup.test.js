@@ -93,7 +93,7 @@ it("키워드 의미 표시는 코드 블록 안의 ## 의미 줄을 섹션으�
   expect(readKeywordDisplayMeaning("# 등고선\r\n\r\n## 의미\r\n\r\n높이가 같은 점.\r\n\r\n## 연결\r\n")).toBe("높이가 같은 점.");
 });
 
-it("문제 편집의 꼬리질문 검색은 한글 조합이 끝날 때 결과를 갱신한다", () => {
+it("문제 편집의 꼬리질문 검색은 한글 조합 중에도 완성된 글자까지 바로 갱신하고 낱자 끝은 건너뛴다", () => {
   const questions = ["등고선", "해안선"].map((heading, index) => ({
     id: `mia-q-geography-${index}`, heading, questionMarkdown: `${heading}의 의미는?`,
     subject: "지리학", filePath: "지리학/문제은행.md", coreKeywords: [], subKeywords: [],
@@ -106,10 +106,15 @@ it("문제 편집의 꼬리질문 검색은 한글 조합이 끝날 때 결과�
   expect(originalButtons).toHaveLength(2);
 
   search.dispatchEvent(new window.CompositionEvent("compositionstart"));
-  search.value = "등";
+  // 낱자로 끝나는 순간("등ㄱ")은 결과를 0개로 깜빡이지 않게 그대로 둔다.
+  search.value = "등ㄱ";
   search.dispatchEvent(new window.Event("change"));
   expect([...results.querySelectorAll("button")]).toHaveLength(2);
   expect(results.querySelector("button")).toBe(originalButtons[0]);
+  // 완성된 글자는 조합이 끝나기 전에도 바로 반영해 한 글자 늦게 따라오지 않는다.
+  search.value = "등고";
+  search.dispatchEvent(new window.Event("change"));
+  expect([...results.querySelectorAll("button")].map(button => button.textContent)).toEqual(["지리학 · 등고선"]);
 
   search.value = "  등고선  ";
   search.dispatchEvent(new window.CompositionEvent("compositionend"));

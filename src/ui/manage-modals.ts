@@ -8,6 +8,7 @@ import { MAX_FOLLOW_UPS, questionBlockLink } from "../core/follow-up";
 import { errorMessage } from "./error-message";
 import { KeyboardAwareModal } from "./mobile-keyboard";
 import { attachKeywordSuggestions, keywordSuggestionNames } from "./keyword-suggest-input";
+import { endsWithLoneJamo } from "./search-input";
 
 export type { ManagedQuestionDraft };
 
@@ -361,15 +362,22 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
       if (matches.length > 50) results.createEl("p", { text: "검색어를 입력해 더 좁혀보세요. 처음 50개를 표시합니다.", cls: "mia-muted" });
     };
     searchSetting.addSearch((search) => {
+      // 검색 결과 칸과 같은 규칙(search-input.ts): 한글 조합 중에도 완성된 글자까지 바로 반영하고,
+      // 낱자로 끝나는 순간만 건너뛴다. 조합 끝 값이 이미 반영한 값과 같으면 다시 그리지 않는다.
       let composing = false;
-      search.inputEl?.addEventListener("compositionstart", () => { composing = true; });
+      let composedValue: string | null = null;
+      search.inputEl?.addEventListener("compositionstart", () => { composing = true; composedValue = null; });
       search.inputEl?.addEventListener("compositionend", () => {
         composing = false;
-        query = search.inputEl.value.trim();
-        render();
+        const value = search.inputEl.value;
+        if (value !== composedValue) { query = value.trim(); render(); }
+        composedValue = null;
       });
       search.setPlaceholder("과목, 제목, 질문 내용").onChange((value) => {
-        if (composing) return;
+        if (composing) {
+          if (endsWithLoneJamo(value)) return;
+          composedValue = value;
+        }
         query = value.trim();
         render();
       });

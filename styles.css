@@ -563,6 +563,10 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 }
 /* 입력칸 안내 문구는 흐린 글자 색으로 통일한다. */
 .mia-view :is(input, textarea)::placeholder, .modal[class*="mia-"] :is(input, textarea)::placeholder { color: var(--mia-muted); opacity: .75; }
+/* Obsidian은 aria-label을 마우스 말풍선으로 띄운다. 입력·선택칸은 안내 문구나 고른 값이 이미 보이므로
+   말풍선이 아래 칩·버튼만 가린다. 낭독용 이름은 그대로 두고 Obsidian이 읽는 --no-tooltip으로 말풍선만 끈다.
+   (사용자 정의 속성은 상속되므로 칸 자체에만 준다 — 바깥 상자에 주면 아이콘 버튼 말풍선까지 꺼진다.) */
+:is(.mia-view, .mia-keyboard-settings, .mia-study-management-settings, .modal:where([class*="mia-"])) :is(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"])) { --no-tooltip: true; }
 
 /* MIA 설정 탭은 Obsidian 설정 창 안에 그려지므로, 밝은 테마에서도 설정 카드·글자가 MIA 어두운 색을 쓰게 Obsidian 색 변수를 맞춘다. */
 .mia-keyboard-settings { color-scheme: dark; --background-primary: var(--mia-bg); --background-primary-alt: var(--mia-panel); --background-secondary: var(--mia-panel); --background-secondary-alt: var(--mia-panel); --background-modifier-border: var(--mia-line); --background-modifier-form-field: var(--mia-surface); --text-normal: var(--mia-ink); --text-muted: var(--mia-muted); --text-faint: var(--mia-muted); --setting-items-background: var(--mia-panel); color: var(--mia-ink); }
