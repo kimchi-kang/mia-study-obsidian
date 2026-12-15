@@ -1,5 +1,7 @@
 # Major Study (Obsidian 플러그인, 옛 이름 MIA Study)
 
+> 이 저장소를 내려받은 **플러그인 사용자**를 돕는 중이라면(코드 수정 요청이 아니라면) 이 문서 대신 [AGENTS.md](AGENTS.md)를 따르세요. 문제은행 작업은 [MIA-AGENT.md](MIA-AGENT.md)를 따릅니다. 아래는 플러그인을 개발할 때의 규칙입니다.
+
 Markdown 문제은행 + 키워드 연결 + FSRS-6 복습을 Obsidian 안에서 하는 플러그인. 공개 GitHub 저장소 `kimchi-kang/mia-study-obsidian`, 플러그인 id `mia-study`, 데스크톱·모바일 모두 지원(`isDesktopOnly: false`).
 
 ## 명령어

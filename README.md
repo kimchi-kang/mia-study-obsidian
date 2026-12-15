@@ -28,6 +28,12 @@ Obsidian 안에서 과목·질문·키워드를 폼으로 관리하면서 FSRS-6
 
 [1.12.7 정식 릴리스](https://github.com/kimchi-kang/mia-study-obsidian/releases/tag/1.12.7) · [다운로드·설치 안내](https://kimchi-kang.github.io/mia-study-obsidian/) · [현재 상태](STATUS.md) · [1.12.7 변경 내역](docs/releases/1.12.7.md) · [이전 버전 이력](docs/releases/HISTORY.md)
 
+> [!TIP]
+> **GPT·Claude에게 물어보거나 문제를 만들게 할 때**
+> - 사용법·설치·오류를 물을 때: 이 저장소 주소를 주고 “[AGENTS.md](AGENTS.md)부터 읽고 답해줘”라고 하세요. AI가 알맞은 문서부터 읽도록 정리해 두었습니다([llms.txt](llms.txt)도 같은 안내).
+> - 문제은행을 만들거나 고칠 때: 자료와 함께 [MIA-AGENT.md](https://raw.githubusercontent.com/kimchi-kang/mia-study-obsidian/main/MIA-AGENT.md) 하나만 주는 편이 저장소 전체를 주는 것보다 정확합니다. 자세한 방법은 아래 「GPT·에이전트로 문제를 한 번에 가져오기」에 있습니다.
+> - AI에게 `data.json`, `ui-state.json`, `MIA Study Sync/` 같은 학습 기록 파일을 고치게 하지 마세요. 복습 기록이 망가질 수 있습니다.
+
 Major Study 제목 바로 옆에서 현재 실행 중인 버전을 확인할 수 있습니다. 업데이트한 파일을 로드하려면 Obsidian을 다시 시작하세요. 수식은 원문에 `$...$` 또는 `$$...$$` 구분자와 TeX 문법이 있어야 표시됩니다. 예를 들어 `y(t) = A(1 - e^(-t/k))` 같은 일반 문장은 자동으로 수식으로 바뀌지 않습니다.
 
 > [!WARNING]
@@ -186,6 +192,8 @@ PC에서는 보관함 밖의 다운로드 폴더에 저장하므로 보관함 �
 문제 자료와 [사용자 에이전트 가이드 MIA-AGENT.md](MIA-AGENT.md)를 GPT나 파일을 편집할 수 있는 에이전트에 함께 전달하면, MIA 형식으로 문제를 정리할 수 있다. 가이드에는 여러 문제 가져오기, 중복 확인, 기존 답안 수정, 과목 이동, 키워드·이어보기 연결과 복습 기록 보존 규칙이 담겨 있다.
 
 > 첨부한 자료를 MIA-AGENT.md에 따라 수학 과목으로 정리해줘. 원문 정답을 보존하고 중복은 건너뛰어줘. 답이 없거나 판독이 불확실한 항목은 따로 알려줘. 보관함에 접근할 수 있으면 적용하고, 없으면 내려받을 문제은행 Markdown과 저장 위치를 알려줘.
+
+채팅 GPT·Claude에는 [MIA-AGENT.md 원문 링크](https://raw.githubusercontent.com/kimchi-kang/mia-study-obsidian/main/MIA-AGENT.md)를 주거나 파일을 첨부한다. 문제 순서가 중요하면 “원본 번호를 Q번호로 붙여줘”라고 덧붙인다(`문제` 탭의 `과목·Q번호순` 정렬과 「순서대로」 암기가 이 번호를 따른다).
 
 파일 접근이 없는 GPT는 변환한 파일을 제공하므로 직접 보관함에 넣어야 한다. 기존 문제은행을 덮어쓰지 말고 새 파일 이름으로 저장한다. 기존 내용을 수정하려면 해당 파일도 제공해야 한다. 파일을 편집할 수 있는 에이전트는 허용된 보관함에 직접 반영할 수 있다. 외부 편집 후에는 명령 팔레트의 `Major Study: 과목 노트 다시 동기화`를 실행한다. 개인 자료는 본인의 보관함에만 저장하며 이 공개 저장소에 업로드하지 않는다.
 

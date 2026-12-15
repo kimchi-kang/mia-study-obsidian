@@ -10,6 +10,7 @@
 <meta property="og:description" content="질문·키워드·FSRS-6 복습을 Obsidian 안에서. 정식 1.12.7.">
 <meta property="og:image" content="https://kimchi-kang.github.io/mia-study-obsidian/assets/screens/desktop-dashboard.jpg">
 <meta property="og:type" content="website">
+<link rel="alternate" type="text/plain" href="llms.txt" title="AI용 안내 (llms.txt)">
 <style>
 :root {
   --bg: #000000;
@@ -917,6 +918,7 @@ footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-cont
       <details><summary>Anki와 무엇이 다른가요?</summary><p>복습 알고리즘(FSRS-6)과 학습 단계·하루 경계·미리 학습·매개변수 최적화는 같은 방식입니다. 카드가 Obsidian 보관함의 Markdown으로 남고 키워드 노트로 개념끼리 연결된다는 점이 다르고, 덱 계층·카드 정지 같은 일부 기능은 없습니다. <a href="#anki">Anki와 비교</a> 표를 보세요.</p></details>
       <details><summary>백업은 어떻게 하나요?</summary><p>과목 폴더의 <code>문제은행.md</code>, 키워드 노트, <code>.obsidian/<wbr>plugins/<wbr>mia-study/</code>의 <code>data.json</code>·<code>ui-state.json</code>(기기 간 동기화를 켰다면 <code>MIA Study Sync/</code> 폴더도)을 보관함 밖의 다른 장소(외장 드라이브, 다른 클라우드, Git 등)에 주기적으로 복사하세요. 동기화는 백업이 아닙니다. <a href="#backup">주의 사항</a>을 보세요.</p></details>
       <details><summary>이미 정리해 둔 문제를 한꺼번에 넣을 수 있나요?</summary><p>문제 자료와 <a href="https://github.com/kimchi-kang/mia-study-obsidian/blob/main/MIA-AGENT.md">MIA-AGENT.md</a>를 GPT나 파일을 편집하는 AI 에이전트에 함께 주면 MIA 형식의 문제은행으로 정리해 줍니다. 기존 Markdown 문제는 <strong>문제</strong> 화면의 <strong>등록하지 않은 문제 후보</strong>에서 등록할 수 있습니다. 외부에서 고친 뒤에는 명령 팔레트의 <code>Major Study: 과목 노트 다시 동기화</code>를 실행하세요.</p></details>
+      <details><summary>ChatGPT·Claude에게 사용법을 물어봐도 되나요?</summary><p>네. <a href="https://github.com/kimchi-kang/mia-study-obsidian">GitHub 저장소</a> 주소를 주고 “AGENTS.md부터 읽고 답해줘”라고 하면 AI가 사용 안내·설치·문제은행 문서를 골라 읽도록 정리해 두었습니다(<a href="llms.txt">llms.txt</a>). 문제를 만들게 할 때는 자료와 <a href="https://raw.githubusercontent.com/kimchi-kang/mia-study-obsidian/main/MIA-AGENT.md">MIA-AGENT.md</a>만 주는 편이 더 정확합니다. 학습 기록 파일(<code>data.json</code> 등)은 AI에게 고치게 하지 마세요.</p></details>
       <details><summary>버그는 어디에 알리나요?</summary><p><a href="https://github.com/kimchi-kang/mia-study-obsidian/issues">GitHub Issues</a>에 남겨 주세요. 명령 팔레트의 <code>Major Study: 시작 상태 확인</code> 결과와 기기·Obsidian 버전을 함께 적으면 원인을 찾기 쉽습니다. 개인 문제·답안 파일은 올리지 마세요.</p></details>
       <details><summary>Obsidian 커뮤니티 플러그인 목록에서 찾을 수 있나요?</summary><p>아직 등록 전이라 BRAT 또는 ZIP으로 설치합니다.</p></details>
     </div>
