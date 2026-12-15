@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { readKeywordMeaning } from "../src/core/keyword-note";
 import { parseQuestionFile } from "../src/core/question-parser";
 import { renderSubjectNote } from "../src/core/subject-note";
+import { questionNumber } from "../src/core/question-query";
+import { withoutSourceAttribution } from "../src/core/source-attribution";
 
 const guide = readFileSync(new URL("../MIA-AGENT.md", import.meta.url), "utf8");
 
@@ -39,4 +41,17 @@ describe("user agent guide examples", () => {
     expect(note).toContain("질문: 사과 2개에 3개를 더하면 몇 개인가?");
     expect(note).toContain("대답: 5개다. 2 + 3 = 5.");
   });
+
+  it("reads the documented Q number and hides the documented source footer", () => {
+    const parsed = parseQuestionFile("MIA/수학/문제은행.md", example("numbered"), { subject: "수학" });
+    expect(parsed.diagnostics).toEqual([]);
+    expect(parsed.questions).toHaveLength(1);
+    const [question] = parsed.questions;
+    expect(questionNumber(question!.heading)).toEqual([7]);
+    expect(question!.questionMarkdown.split("\n")[0]).toMatch(/^Q7\./u);
+    const shown = withoutSourceAttribution(question!.answerMarkdown);
+    expect(shown.trim()).toBe("3개다. 4 - 1 = 3.");
+    expect(question!.answerMarkdown).toContain("원문: [[자료/연습문제|연습문제]] · 1장");
+  });
 });
+
