@@ -24,7 +24,8 @@ import { StudyControlsModal } from "./study-controls-modal";
 import { dialogKey } from "./modal-open-guard";
 import { StudyAppearanceModal } from "./study-appearance-modal";
 import { memorizationMarkSaveError } from "../services/memorization-mark-store";
-import type { StudyResume, StudySessionPositions } from "../services/study-ui-store";
+import type { StudyResume, StudySessionPositions, StudyUiStore } from "../services/study-ui-store";
+import { MemorizationChoiceModal } from "./memorization-choice-modal";
 import { renderKeywords } from "./keywords-page";
 import { overviewSignature, readOverview, renderDashboard, renderProgress, type OverviewSnapshot } from "./progress-pages";
 import { QuestionListState, renderQuestionsPage } from "./question-list-page";
@@ -78,6 +79,11 @@ export class MiaStudyView extends ItemView {
    * 이 시각의 이어하기를 들고 있을 때만 한다. 모르면 null이고, 그동안 자동 저장은 하지 않는다.
    */
   private resumeBase: string | null = null;
+  /**
+   * 지금 암기 세션을 시작하거나 다시 열기 직전의 암기 저장 칸. 「그냥 나가기」가 이 값으로 되돌린다.
+   * 암기 전용 칸이 없거나 시험 세션이면 undefined.
+   */
+  private memorizationBefore: StudyResume | null | undefined = undefined;
 
   private get queue(): string[] { return this.session.queue; }
   private set queue(value: string[]) { this.session.queue = value; }
@@ -117,6 +123,17 @@ export class MiaStudyView extends ItemView {
   private answerEnter = false;
   private blockedSelection: BlockedSelection | null = null;
   private get readOnlyBrowse(): boolean { return this.sessionMode === "browse"; }
+  /** 세션 종류별 이어하기 저장소. 암기는 전용 칸(있으면)에, 시험은 기존 이어하기 칸에 둬 서로 덮어쓰지 않는다. */
+  private resumeStoreFor(mode: MiaSessionMode): StudyUiStore {
+    const memorization = this.plugin.memorizationResume;
+    return mode === "browse" && memorization ? memorization : this.plugin.studyUi;
+  }
+  private get resumeStore(): StudyUiStore { return this.resumeStoreFor(this.sessionMode); }
+  /** 암기 전용 칸을 쓰는 세션의 시작 직전 상태를 기억한다. */
+  private rememberMemorizationBefore(mode: MiaSessionMode): void {
+    const memorization = this.plugin.memorizationResume;
+    this.memorizationBefore = mode === "browse" && memorization ? memorization.resume : undefined;
+  }
   private isMutatingReview = false;
   private readonly questionList = new QuestionListState();
   private readonly pages: StudyPageContext = this.createPageContext();
@@ -309,6 +326,7 @@ export class MiaStudyView extends ItemView {
     this.sessionStartedAt = Date.now();
     this.resetAnswerClock();
     this.resultShown = false;
+    this.rememberMemorizationBefore(mode);
     this.saveStudyPosition();
     this.navigate("study");
   }
@@ -361,12 +379,14 @@ export class MiaStudyView extends ItemView {
       this.resetSessionState();
       this.sessionSeed = [...new Set(next.queue)];
       this.sessionStartedAt = Date.now();
-      const saved = this.plugin.studyUi.resume;
+      const savedStore = this.resumeStoreFor(next.sessionMode);
+      const saved = savedStore.resume;
       let positionsRestored = false;
+      this.rememberMemorizationBefore(next.sessionMode);
       // 저장된 이어하기와 같은 세션·위치를 복원할 때만 그 이어하기를 자동 저장의 기준으로 삼는다.
       this.resumeBase = saved && !recoveredRatingId && saved.sessionMode === next.sessionMode && saved.queueIndex === next.queueIndex
         && saved.queue.length === next.queue.length && saved.queue.every((id, index) => id === next.queue[index])
-        ? this.plugin.studyUi.resumeUpdatedAt : null;
+        ? savedStore.resumeUpdatedAt : null;
       if (saved?.sessionMode === next.sessionMode && saved.queue.length === next.queue.length
         && saved.queue.every((id, index) => id === next.queue[index])) {
         if (next.sessionMode === "recall") {
@@ -404,6 +424,40 @@ export class MiaStudyView extends ItemView {
     if (this.route === "study") this.contentEl.focus({ preventScroll: true });
   }
 
+  /**
+   * 「학습 나가기」. 암기 전용 칸에 저장하는 암기 세션이 아직 끝나지 않았으면 저장 여부를 묻는다.
+   * 시험(일반복습)은 평가가 바로 저장되므로 묻지 않고 나간다.
+   */
+  private exitStudy(): void {
+    if (!this.readOnlyBrowse || !this.plugin.memorizationResume || this.blockedSelection || this.queueIndex >= this.queue.length) {
+      this.navigate("dashboard");
+      return;
+    }
+    this.plugin.modalOpenGuard.open(dialogKey("memorization-exit"), () => new MemorizationChoiceModal(this.app, "학습 나가기",
+      ["지금 보던 위치를 저장하면 다음에 이 기기나 다른 기기에서 이어서 암기할 수 있습니다."], [
+        { text: "저장 후 나가기", cta: true, run: () => this.leaveMemorization(true) },
+        { text: "그냥 나가기", run: () => this.leaveMemorization(false) },
+      ]));
+  }
+
+  private leaveMemorization(save: boolean): void {
+    if (this.closed || this.route !== "study") return;
+    const memorization = this.plugin.memorizationResume;
+    if (save || !memorization || !this.readOnlyBrowse) {
+      this.saveStudyPosition();
+      this.navigate("dashboard");
+      return;
+    }
+    // 이번 세션에서 넘긴 위치는 버리고, 세션을 시작하기 전의 저장 위치로 되돌린다.
+    // 다른 기기가 더 최근 시각으로 보게 새 시각을 붙이고, 이 화면의 자동 저장은 멈춘다.
+    const before = this.memorizationBefore ?? null;
+    this.resumeBase = null;
+    if (this.readingTimer !== null) { window.clearTimeout(this.readingTimer); this.readingTimer = null; }
+    void memorization.saveResume(before ? { ...before, updatedAt: new Date().toISOString() } : null)
+      .catch((error: unknown) => new Notice(`암기 위치 되돌리기 실패: ${errorMessage(error)}`));
+    this.navigate("dashboard");
+  }
+
   private resetSessionState(): void {
     this.clearResultPopup();
     this.session.reset();
@@ -435,10 +489,12 @@ export class MiaStudyView extends ItemView {
       state: { ...this.navigationState(), route },
     }));
     if (route === "dashboard") {
-      void this.plugin.studyUi.load().then(() => {
+      void Promise.all([this.plugin.studyUi.load(), this.plugin.memorizationResume?.load()]).then(() => {
         if (this.route === "dashboard" && !this.closed) {
           // Import the pre-update workspace only when no synced session file exists.
-          if (!this.plugin.studyUi.hasResumeFile && !this.plugin.studyUi.resume && this.queue.length) this.saveStudyPosition();
+          // 암기 전용 칸은 새로 생긴 칸이라 옮겨 올 옛 기록이 없다(「그냥 나가기」로 비운 칸을 다시 채우지 않게).
+          const store = this.resumeStore;
+          if (store === this.plugin.studyUi && !store.hasResumeFile && !store.resume && this.queue.length) this.saveStudyPosition();
           // Skip the second draw when the loaded resume state changes nothing on screen.
           const overview = this.plugin.index.isReady ? readOverview(this.pages, "dashboard") : null;
           if (overviewSignature("dashboard", overview) !== this.renderedOverview) this.render(overview);
@@ -481,18 +537,20 @@ export class MiaStudyView extends ItemView {
     if (this.closed || this.refreshingAfterReturn || this.isMutatingReview) return;
     this.refreshingAfterReturn = true;
     this.pollingOverview = interval;
-    const previousResume = JSON.stringify(this.plugin.studyUi.resume);
+    const resumeSnapshot = () => JSON.stringify([this.plugin.studyUi.resume, this.plugin.memorizationResume?.resume ?? null]);
+    const previousResume = resumeSnapshot();
     try {
       await this.plugin.synchronizeStudyData();
       if (this.closed) return;
       await this.plugin.studyUi.load();
+      await this.plugin.memorizationResume?.load();
       await this.plugin.reloadMemorizationMarks?.();
       if (this.closed || this.isMutatingReview || (interval && this.isOverview)) return;
       // A focus event can occur between pointerdown and click. Replacing unchanged
       // controls here drops that first tap; visibility changes still refresh timers.
       const pruned = this.route === "study" && !this.isMutatingReview && this.pruneExternallyRated(false);
       if (pruned) this.saveStudyPosition(undefined, undefined, true);
-      const resumeChanged = previousResume !== JSON.stringify(this.plugin.studyUi.resume);
+      const resumeChanged = previousResume !== resumeSnapshot();
       // Overview pages redraw only when a visible value changed, so a quick app switch does not
       // flash the page or fold its open panels. The study card still refreshes its time-based labels.
       const overviewRoute = this.route === "dashboard" || this.route === "progress" ? this.route : null;
@@ -561,10 +619,11 @@ export class MiaStudyView extends ItemView {
    */
   private saveStudyPosition(expectedResume?: string, expectedRevision?: number, onlyIfUnchanged = false): void {
     if (this.blockedSelection) return;
-    if (expectedRevision !== undefined && this.plugin.studyUi.resumeRevision !== expectedRevision) return;
-    if (expectedResume !== undefined && JSON.stringify(this.plugin.studyUi.resume) !== expectedResume) return;
+    const store = this.resumeStore;
+    if (expectedRevision !== undefined && store.resumeRevision !== expectedRevision) return;
+    if (expectedResume !== undefined && JSON.stringify(store.resume) !== expectedResume) return;
     const basedOn = onlyIfUnchanged ? this.resumeBase : undefined;
-    if (basedOn === null || (basedOn !== undefined && basedOn !== this.plugin.studyUi.resumeUpdatedAt)) return;
+    if (basedOn === null || (basedOn !== undefined && basedOn !== store.resumeUpdatedAt)) return;
     if (!this.closed) this.captureReadingPosition();
     const reading = this.readingPosition.key === this.readingKey() ? this.readingPosition : { scrollTop: 0, pageScrollTop: 0, conceptsOpen: false };
     const plan = this.readOnlyBrowse ? null : planLearningQueue(this.queue, this.queueIndex, this.sessionSeed, this.plugin.store.reviews, this.sessionSkipped, new Date(), this.plugin.store.settings.studyManagement.learnAheadMinutes * 60_000);
@@ -572,7 +631,8 @@ export class MiaStudyView extends ItemView {
     const updatedAt = new Date().toISOString();
     this.lastSavedResumeAt = complete ? null : updatedAt;
     // 평가 위치는 이어하기·Sync 파일이 아니라 기기 로컬 저장소에 둔다.
-    this.plugin.studyUi.saveSessionPositions(complete || this.readOnlyBrowse ? null : {
+    // 암기 전용 칸에 저장하는 동안에는 시험 이어하기의 평가 위치 기록을 지우지 않는다.
+    if (store === this.plugin.studyUi) this.plugin.studyUi.saveSessionPositions(complete || this.readOnlyBrowse ? null : {
       startedAt: this.sessionStartedAt, queue: [...this.queue], frontier: this.session.restoredFrontier,
       attempts: [...this.sessionAttempts].map(([index, attempt]) => ({ index, id: attempt.id, grade: attempt.grade })),
       rated: this.session.ratedIndices(), resumeUpdatedAt: updatedAt,
@@ -585,19 +645,24 @@ export class MiaStudyView extends ItemView {
       ...(!this.readOnlyBrowse ? { sessionSummary: { startedAt: this.sessionStartedAt, grades: [...this.sessionGrades].map(([id, grade]) => ({ id, grade })) } } : {}),
       ...this.reviewCheckpoint(),
     };
-    const revisionBefore = this.plugin.studyUi.resumeRevision;
-    const saving = basedOn === undefined ? this.plugin.studyUi.saveResume(resume) : this.plugin.studyUi.saveResume(resume, { basedOn });
+    const revisionBefore = store.resumeRevision;
+    const saving = basedOn === undefined ? store.saveResume(resume) : store.saveResume(resume, { basedOn });
     // 저장소가 이 저장을 받아들였을 때만 기준을 옮긴다.
-    if (this.plugin.studyUi.resumeRevision !== revisionBefore) this.resumeBase = this.plugin.studyUi.resumeUpdatedAt;
+    if (store.resumeRevision !== revisionBefore) this.resumeBase = store.resumeUpdatedAt;
     void saving.catch((error: unknown) => new Notice(`이어하기 위치 저장 실패: ${errorMessage(error)}`));
   }
 
-  private async resumeStudy(): Promise<void> {
+  /** 저장된 암기 위치(암기 전용 칸)에서 이어 본다. 전용 칸이 없으면 일반 이어하기와 같다. */
+  private resumeMemorization(): Promise<void> {
+    return this.resumeStudy(this.plugin.memorizationResume ?? this.plugin.studyUi);
+  }
+
+  private async resumeStudy(store: StudyUiStore = this.plugin.studyUi): Promise<void> {
     try {
-      await this.plugin.studyUi.load();
+      await store.load();
       if (this.closed || this.reviewSavePending()) return;
-      const saved = this.plugin.studyUi.resume;
-      if (!saved) { new Notice("이어갈 학습이 없습니다."); this.render(); return; }
+      const saved = store.resume;
+      if (!saved) { new Notice(store === this.plugin.studyUi ? "이어갈 학습이 없습니다." : "저장된 암기 위치가 없습니다."); this.render(); return; }
       const exists = (id: string) => Boolean(this.plugin.index.questionById(id));
       const queue = saved.queue.filter(exists);
       if (!queue.length) {
@@ -605,7 +670,7 @@ export class MiaStudyView extends ItemView {
         if (this.plugin.index.diagnostics?.some(diagnostic => diagnostic.code === "read-error")) {
           new Notice("문제 노트를 아직 읽지 못해 이어갈 수 없습니다. 동기화가 끝난 뒤 다시 시도하세요."); this.render(); return;
         }
-        await this.plugin.studyUi.saveResume(null);
+        await store.saveResume(null);
         new Notice("저장된 학습의 문제를 찾을 수 없습니다."); this.render(); return;
       }
       const originalIndex = saved.queue.slice(0, saved.queueIndex).filter(exists).length;
@@ -639,8 +704,12 @@ export class MiaStudyView extends ItemView {
       this.resetAnswerClock();
       this.answerVisible = saved.sessionMode === "browse" || (!moved && saved.answerVisible); this.resultShown = false;
       this.stateRestored = true;
-      this.resumeBase = this.plugin.studyUi.resumeUpdatedAt;
-      if (advanced || pruned) this.saveStudyPosition();
+      this.resumeBase = store.resumeUpdatedAt;
+      // 업데이트 전 일반 이어하기 칸에 남은 암기 세션은 암기 전용 칸으로 옮기고 일반 칸을 비운다.
+      const migrate = store !== this.resumeStore;
+      this.rememberMemorizationBefore(this.sessionMode);
+      if (advanced || pruned || migrate) this.saveStudyPosition();
+      if (migrate) void store.saveResume(null).catch((error: unknown) => new Notice(`이어하기 위치 저장 실패: ${errorMessage(error)}`));
       this.navigate("study");
     } catch (error) { new Notice(`이어하기 실패: ${errorMessage(error)}`); }
   }
@@ -966,7 +1035,7 @@ export class MiaStudyView extends ItemView {
       const ribbon = this.hostButton(title, "메뉴", "mia-host-menu", "lucide-menu", true);
       ribbon.addEventListener("click", event => this.openRibbonMenu(event, ribbon));
     }
-    if (this.route === "study") this.headerButton(title, "학습 나가기", "mia-focus-exit", "arrow-left").addEventListener("click", () => this.navigate("dashboard"));
+    if (this.route === "study") this.headerButton(title, "학습 나가기", "mia-focus-exit", "arrow-left").addEventListener("click", () => this.exitStudy());
     const settingsButtons = title.createDiv({ cls: "mia-settings-buttons" });
     this.headerButton(settingsButtons, "학습 설정", "mia-learning-button", "settings").addEventListener("click", () => this.openStudySettings());
     const appearance = this.headerButton(settingsButtons, "보기 설정", "mia-appearance-button", "type");
@@ -1071,6 +1140,7 @@ export class MiaStudyView extends ItemView {
         if (!view.closed) openInterviewSetup(view.pages, entry, view);
       },
       resumeStudy: () => view.resumeStudy(),
+      resumeMemorization: () => view.resumeMemorization(),
       navigate: (route) => view.navigate(route),
       showDashboard: () => view.showDashboard(),
       showQuestions: (review, subject) => view.showQuestions(review, subject),

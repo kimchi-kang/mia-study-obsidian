@@ -24,7 +24,7 @@ import { SubjectOperations } from "./services/subject-operations";
 import { exportSubjectPdf, exportSubjectWord, readExportImage } from "./services/subject-word-export";
 import { VerifiedPluginStorage, type PluginDataStorage } from "./services/verified-plugin-storage";
 import { MemorizationMarkStore, memorizationMarkSaveError } from "./services/memorization-mark-store";
-import { PORTABLE_MARKS_PATH, PORTABLE_RESUME_PATH, PORTABLE_SYNC_INCOMPLETE_WARNING, type PortableStudyStorage, portableSyncPartiallyArrived, preparePortableStudyStorage, selectPortableStudyStorage } from "./services/portable-study-storage";
+import { PORTABLE_MARKS_PATH, PORTABLE_MEMORIZATION_RESUME_PATH, PORTABLE_RESUME_PATH, PORTABLE_SYNC_INCOMPLETE_WARNING, type PortableStudyStorage, portableSyncPartiallyArrived, preparePortableStudyStorage, selectPortableStudyStorage } from "./services/portable-study-storage";
 import { QuestionIndex } from "./services/question-index";
 import { QuestionMetadataModal } from "./ui/metadata-modal";
 import { MiaSettingTab } from "./ui/settings-tab";
@@ -62,6 +62,8 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
   activeInterviewOwner: object | null = null;
   private fsrsKey = "";
   studyUi!: StudyUiStore;
+  /** 암기 모드 전용 이어하기 칸. 시험(일반복습) 이어하기와 따로 저장해 서로 덮어쓰지 않는다. */
+  memorizationResume?: StudyUiStore;
   memorizationMarks!: MemorizationMarkStore;
   private legacyMarksPath = "";
   private readonly markListeners = new Set<() => void>();
@@ -73,6 +75,7 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
   private legacyStudyStorage!: VerifiedPluginStorage;
   private activeStudyStorage!: PluginDataStorage;
   private legacyResumePath = "";
+  private legacyMemorizationResumePath = "";
   private portableSyncKey = "";
   private startupDiagnostics: StartupDiagnostics | null = null;
   private loadStartedAt = 0;
@@ -107,6 +110,7 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     const dataDirectory = this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
     this.legacyStudyStorage = new VerifiedPluginStorage(this, this.app.vault.adapter, normalizePath(`${dataDirectory}/data.json`));
     this.legacyResumePath = normalizePath(`${this.app.vault.configDir}/plugins/${this.manifest.id}/ui-state.json`);
+    this.legacyMemorizationResumePath = normalizePath(`${this.app.vault.configDir}/plugins/${this.manifest.id}/memorization-resume.json`);
     this.portableSyncKey = `mia-study:portable-sync:${this.app.vault.getName()}:${this.app.vault.configDir}`;
     const portable = await selectPortableStudyStorage(this.app.vault.adapter, this.app.loadLocalStorage(this.portableSyncKey) === true);
     if (this.unloadRequested) return;
@@ -134,6 +138,7 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     this.studyUi = portable
       ? new StudyUiStore(this.app, PORTABLE_RESUME_PATH, { localStatePath: this.legacyResumePath, adapter: portable.resumeAdapter })
       : new StudyUiStore(this.app, this.legacyResumePath);
+    this.memorizationResume = this.createMemorizationResume(portable);
     // 저장된 야간 모드는 학습 화면을 열지 않아도 시작할 때 바로 적용한다.
     this.nightMode = new NightModeController(typeof document === "undefined" ? null : document.body, () => this.studyUi.night);
     this.nightMode.apply();
@@ -162,6 +167,8 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     }
     try { await this.studyUi.load(); }
     catch (error) { new Notice(`이어하기 정보 불러오기 실패: ${errorMessage(error)}`); }
+    try { await this.memorizationResume.load(); }
+    catch (error) { new Notice(`저장된 암기 위치 불러오기 실패: ${errorMessage(error)}`); }
     if (this.unloadRequested) return;
     this.legacyMarksPath = normalizePath(`${this.app.vault.configDir}/plugins/${this.manifest.id}/marks.json`);
     this.selectMarkStore(portable);
@@ -375,6 +382,16 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     if (!selected) return;
     this.studyUi = new StudyUiStore(this.app, PORTABLE_RESUME_PATH, { localStatePath: this.legacyResumePath, adapter: selected.resumeAdapter });
     await this.studyUi.load();
+    // 기기 로컬 기록(localStatePath)을 같이 쓰므로, 이 기기에 남은 암기 위치는 공유 폴더 칸에도 그대로 이어진다.
+    this.memorizationResume = this.createMemorizationResume(selected);
+    try { await this.memorizationResume.load(); }
+    catch (error) { new Notice(`저장된 암기 위치 불러오기 실패: ${errorMessage(error)}`); }
+  }
+
+  private createMemorizationResume(portable: PortableStudyStorage | null): StudyUiStore {
+    return portable
+      ? new StudyUiStore(this.app, PORTABLE_MEMORIZATION_RESUME_PATH, { localStatePath: this.legacyMemorizationResumePath, adapter: portable.resumeAdapter })
+      : new StudyUiStore(this.app, this.legacyMemorizationResumePath);
   }
 
   /** Rebuilds the scheduler only when a setting it actually uses has changed. */

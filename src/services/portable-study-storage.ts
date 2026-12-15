@@ -11,6 +11,8 @@ export const PORTABLE_STUDY_FOLDER = "MIA Study Sync";
 export const PORTABLE_DATA_PATH = `${PORTABLE_STUDY_FOLDER}/study-data.md`;
 export const PORTABLE_RESUME_PATH = `${PORTABLE_STUDY_FOLDER}/study-resume.md`;
 export const PORTABLE_MARKS_PATH = `${PORTABLE_STUDY_FOLDER}/study-marks.md`;
+/** 암기 모드 전용 이어하기. study-resume.md와 같은 형식이고, 없으면 저장된 암기가 없는 것으로 본다. */
+export const PORTABLE_MEMORIZATION_RESUME_PATH = `${PORTABLE_STUDY_FOLDER}/memorization-resume.md`;
 const MODE_PATH = `${PORTABLE_STUDY_FOLDER}/sync-mode.md`;
 type Kind = "records" | "resume" | "mode" | "marks";
 const prefix = (kind: Kind) => `<!-- mia-study-sync:${kind}:v1 -->\n\n이 파일은 MIA Study가 관리합니다. 직접 편집하지 마세요.\n\n\`\`\`json\n`;

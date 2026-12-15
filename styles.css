@@ -1619,6 +1619,8 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-controls-modal button { width: 100%; margin-top: 12px; }
 .mia-preview-modal { width: min(600px, calc(100vw - 28px)); max-height: min(80dvh, 760px); display: flex; flex-direction: column; }
 .mia-confirm-modal { width: min(560px, calc(100vw - 28px)); }
+/* 암기 저장 위치 선택 창: 고를 버튼을 한 줄에 놓고, 좁으면 아래로 접는다. */
+.mia-choice-modal .mia-choice-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .mia-preview-modal h3 { line-height: 1.5; margin-top: 10px; font-size: var(--mia-preview-title); }
 .mia-appearance-modal { max-height: calc(100dvh - 28px); display: flex; flex-direction: column; }
 .mia-step-row > input, .mia-step-row > select { width: 100%; min-width: 0; }

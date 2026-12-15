@@ -66,6 +66,8 @@ export function readOverview(ctx: StudyPageContext, route: OverviewRoute): Overv
   const { fresh: availableNew, due: availableDue } = countReviewQueue(questions, reviews, fsrs, queueOptions);
   const saved = studyUi.resume;
   const current = saved ? index.questionById(saved.queue[saved.queueIndex] ?? saved.seed[0] ?? "") : undefined;
+  const memorization = ctx.plugin.memorizationResume?.resume ?? null;
+  const memorizationCurrent = memorization ? index.questionById(memorization.queue[memorization.queueIndex] ?? memorization.seed[0] ?? "") : undefined;
   const crossFileDuplicates = index.crossFileDuplicates;
   return {
     ...common, target: readTargetDates(ctx, now, true, questions)[0] ?? null, streak: studyStreak(reviews, dayStartsAt, now), total: counts.total, due: counts.due, fresh: counts.new, easy: counts.easy, today: counts.today,
@@ -76,6 +78,10 @@ export function readOverview(ctx: StudyPageContext, route: OverviewRoute): Overv
     resume: saved ? { current: current ? { heading: current.heading, filePath: current.filePath, subject: current.subject } : undefined,
       mode: saved.sessionMode, position: Math.min(saved.queueIndex + 1, saved.queue.length), length: saved.queue.length,
       waiting: saved.queueIndex >= saved.queue.length && saved.sessionMode === "recall", updatedAt: saved.updatedAt } : null,
+    memorization: memorization ? {
+      current: memorizationCurrent ? { heading: memorizationCurrent.heading, filePath: memorizationCurrent.filePath, subject: memorizationCurrent.subject } : undefined,
+      position: Math.min(memorization.queueIndex + 1, memorization.queue.length), length: memorization.queue.length, updatedAt: memorization.updatedAt,
+    } : null,
     pending: store.hasPendingRecovery, settingsConflicts: store.settingsConflicts?.length ?? 0,
     duplicateFiles: crossFileDuplicates?.files.length ? {
       hiddenQuestions: crossFileDuplicates.hiddenQuestions, count: crossFileDuplicates.files.length,
@@ -103,6 +109,9 @@ type DashboardOverview = OverviewCommon & {
   cards: Array<SubjectCard & { weak: number }>;
   resume: { current: Pick<QuestionRecord, "heading" | "filePath" | "subject"> | undefined; mode: string;
     position: number; length: number; waiting: boolean; updatedAt: string } | null;
+  /** 암기 전용 칸에 저장된 암기 위치. */
+  memorization: { current: Pick<QuestionRecord, "heading" | "filePath" | "subject"> | undefined;
+    position: number; length: number; updatedAt: string } | null;
   pending: boolean; settingsConflicts: number;
   duplicateFiles: { hiddenQuestions: number; count: number; paths: string[] } | null;
   hasCandidates: boolean; diagnostics: number;
@@ -257,6 +266,18 @@ export function renderDashboard(ctx: StudyPageContext, root: HTMLElement, overvi
     resume.createEl("p", { text: `${current?.subject ?? ""} · ${saved.mode === "recall" ? "시험" : "암기"} · ${saved.position} / ${saved.length}${saved.waiting ? " · 다음 복습 대기" : ""}` });
     resume.createEl("small", { text: `${new Date(saved.updatedAt).toLocaleString("ko-KR")} 저장`, cls: "mia-muted" });
     resume.createEl("button", { text: "이어하기", cls: "mia-secondary-action" }).addEventListener("click", () => ctx.resumeStudy());
+  }
+  const memorization = overview.memorization;
+  if (memorization) {
+    // 암기 전용 칸. 시험 이어하기와 따로 두어, 시험을 봐도 암기 위치가 남는다.
+    const card = action.createDiv({ cls: "mia-resume-card mia-memorization-resume-card" });
+    card.createEl("span", { text: "저장된 암기", cls: "mia-card-label" });
+    const heading = card.createEl("h3");
+    if (memorization.current) renderQuestionHeading(ctx, heading, memorization.current);
+    else heading.setText("저장된 암기");
+    card.createEl("p", { text: `${memorization.current?.subject ?? ""} · 암기 · ${memorization.position} / ${memorization.length}` });
+    card.createEl("small", { text: `${new Date(memorization.updatedAt).toLocaleString("ko-KR")} 저장`, cls: "mia-muted" });
+    card.createEl("button", { text: "이어서 암기", cls: "mia-secondary-action" }).addEventListener("click", () => void ctx.resumeMemorization());
   }
   if (limited) actions.createEl("button", { text: "학습량 확인" }).addEventListener("click", () => ctx.openStudySettings());
   // 목표일 띠와 취약 문제 띠는 한 묶음으로 두어 넓은 창에서는 좌우 2열로 놓는다.

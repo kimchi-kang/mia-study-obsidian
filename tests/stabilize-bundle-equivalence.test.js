@@ -67,8 +67,10 @@ it("preserves production CJS study, resume, merge and load/save bytes against 1.
   expect(view.contentEl.querySelector(".mia-ratings")).toBeNull();
   view.moveToQuestion(1);
   for (let i = 0; i < 100; i++) await Promise.resolve();
-  const resumeBytes = files.get(".obsidian/plugins/mia-study/ui-state.json");
-  await view.resumeStudy();
+  // 1.4.26 이후 의도적으로 바꾼 동작: 암기 위치는 시험 이어하기(ui-state.json)와 따로 암기 전용 칸에 저장한다.
+  // 기록된 1.4.26 픽스처는 그대로 두고, 같은 형식의 암기 전용 칸에서 저장 바이트와 이어 보기 결과를 확인한다.
+  const resumeBytes = files.get(".obsidian/plugins/mia-study/memorization-resume.json");
+  await view.resumeMemorization();
   const resumed = view.getState();
   // Incoming external review must merge with the current durable tombstone.
   const incoming = JSON.parse(disk);
