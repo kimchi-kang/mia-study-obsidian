@@ -10,8 +10,6 @@ import { QuestionDetailView, type RegisteredQuestion } from "./question-detail-v
 import { renderQuestionHeading, renderQuestionRow } from "./question-row";
 import type { StudyPageContext } from "./study-page-context";
 import { bindSearchInput } from "./search-input";
-import { dialogKey } from "./modal-open-guard";
-import { MemorizationChoiceModal } from "./memorization-choice-modal";
 
 const QUESTION_PAGE_SIZE = 50;
 
@@ -484,20 +482,8 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
     testResults.onclick = () => ctx.startReview(questions.map((question) => question.id));
     browseResults.onclick = () => {
       const ordered = ctx.plugin.studyUi.appearance.memorizationOrder === "sequential" ? orderByQuestionNumber(questions) : questions;
-      const ids = ordered.map((question) => question.id);
-      const saved = ctx.plugin.memorizationResume?.resume;
-      if (!saved) { ctx.startReview(ids, "browse"); return; }
-      // 저장된 암기 위치가 있으면 처음부터 볼지, 저장된 곳부터 이어 볼지 고른다.
-      const results = new Set(ids);
-      const savedIds = new Set(saved.seed.length ? saved.seed : saved.queue);
-      const sameSet = savedIds.size === results.size && [...savedIds].every((id) => results.has(id));
-      const position = Math.min(saved.queueIndex + 1, saved.queue.length);
-      const lines = [`저장된 암기: ${position} / ${saved.queue.length} · ${new Date(saved.updatedAt).toLocaleString("ko-KR")} 저장`];
-      if (!sameSet) lines.push("저장된 암기는 지금 검색 결과와 다른 문제 묶음입니다. 처음부터 암기하면 저장된 위치는 이번 암기로 바뀝니다.");
-      ctx.plugin.modalOpenGuard.open(dialogKey("memorization-start"), () => new MemorizationChoiceModal(ctx.app, "검색 결과 암기", lines, [
-        { text: "처음부터 암기", cta: !sameSet, run: () => ctx.startReview(ids, "browse") },
-        { text: `저장된 곳부터 암기 (${position}/${saved.queue.length})`, cta: sameSet, run: () => void ctx.resumeMemorization() },
-      ]));
+      // 저장된 암기 위치가 있으면 처음부터·저장된 곳부터를 묻는 것은 학습 화면이 맡는다.
+      ctx.startReview(ordered.map((question) => question.id), "browse");
     };
     if (interviewResults) {
       interviewResults.disabled = questions.length === 0;

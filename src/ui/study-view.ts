@@ -26,6 +26,7 @@ import { StudyAppearanceModal } from "./study-appearance-modal";
 import { memorizationMarkSaveError } from "../services/memorization-mark-store";
 import type { StudyResume, StudySessionPositions, StudyUiStore } from "../services/study-ui-store";
 import { MemorizationChoiceModal } from "./memorization-choice-modal";
+import { memorizationSlotKey, type MemorizationSlotKey } from "../services/memorization-resume-slots";
 import { renderKeywords } from "./keywords-page";
 import { overviewSignature, readOverview, renderDashboard, renderProgress, type OverviewSnapshot } from "./progress-pages";
 import { QuestionListState, renderQuestionsPage } from "./question-list-page";
@@ -123,16 +124,50 @@ export class MiaStudyView extends ItemView {
   private answerEnter = false;
   private blockedSelection: BlockedSelection | null = null;
   private get readOnlyBrowse(): boolean { return this.sessionMode === "browse"; }
-  /** 세션 종류별 이어하기 저장소. 암기는 전용 칸(있으면)에, 시험은 기존 이어하기 칸에 둬 서로 덮어쓰지 않는다. */
-  private resumeStoreFor(mode: MiaSessionMode): StudyUiStore {
-    const memorization = this.plugin.memorizationResume;
-    return mode === "browse" && memorization ? memorization : this.plugin.studyUi;
+  /** 마지막으로 알아낸 암기 칸 열쇠. 색인이 아직 문제를 모를 때 대신 쓴다. */
+  private memorizationKeyCache: MemorizationSlotKey = null;
+  private subjectOf = (id: string): string | undefined => this.plugin.index.questionById(id)?.subject;
+  /** 암기 세션의 저장 칸 열쇠: 한 과목이면 그 과목, 여러 과목이면 null(여러 과목 칸). */
+  private memorizationKey(ids: readonly string[] = this.sessionSeed.length ? this.sessionSeed : this.queue): MemorizationSlotKey {
+    if (ids.some(id => this.subjectOf(id) !== undefined)) this.memorizationKeyCache = memorizationSlotKey(ids, this.subjectOf);
+    return this.memorizationKeyCache;
+  }
+  /** 세션 종류별 이어하기 저장소. 암기는 과목별 칸(있으면)에, 시험은 기존 이어하기 칸에 둬 서로 덮어쓰지 않는다. */
+  private resumeStoreFor(mode: MiaSessionMode, ids?: readonly string[]): StudyUiStore {
+    const slots = this.plugin.memorizationResumes;
+    return mode === "browse" && slots ? slots.store(this.memorizationKey(ids)) : this.plugin.studyUi;
   }
   private get resumeStore(): StudyUiStore { return this.resumeStoreFor(this.sessionMode); }
-  /** 암기 전용 칸을 쓰는 세션의 시작 직전 상태를 기억한다. */
-  private rememberMemorizationBefore(mode: MiaSessionMode): void {
-    const memorization = this.plugin.memorizationResume;
-    this.memorizationBefore = mode === "browse" && memorization ? memorization.resume : undefined;
+  /** 암기 칸을 쓰는 세션의 시작 직전 상태를 기억한다. */
+  private rememberMemorizationBefore(mode: MiaSessionMode, ids?: readonly string[]): void {
+    const slots = this.plugin.memorizationResumes;
+    this.memorizationBefore = mode === "browse" && slots ? slots.store(this.memorizationKey(ids)).resume : undefined;
+  }
+  /** 새로 색인된 과목의 암기 칸만 읽어, 대시보드 과목 카드에 저장 위치가 보이게 한다. */
+  private loadNewMemorizationSlots(): void {
+    const slots = this.plugin.memorizationResumes;
+    if (!slots || !this.plugin.index.isReady) return;
+    const subjects = new Set(this.plugin.index.registered.map(question => question.subject));
+    void slots.loadNew(subjects).then(changed => {
+      // 화면 그리기 오류를 불러오기 실패로 잘못 알리지 않게 따로 처리한다.
+      if (changed && !this.closed && this.route === "dashboard") reportUiFailure(Promise.resolve().then(() => this.render()));
+    }, (error: unknown) => new Notice(`저장된 암기 위치 불러오기 실패: ${errorMessage(error)}`));
+  }
+
+  /** 색인된 과목들의 암기 칸을 다시 읽고, 1.12.7의 단일 칸에 남은 한 과목 암기는 그 과목 칸으로 옮긴다. */
+  private async loadMemorizationSlots(): Promise<void> {
+    const slots = this.plugin.memorizationResumes;
+    if (!slots) return;
+    const subjects = new Set(this.plugin.index.registered.map(question => question.subject));
+    await slots.load(subjects);
+    const mixed = slots.resume(null);
+    if (!mixed || !this.plugin.index.isReady) return;
+    const key = memorizationSlotKey(mixed.seed.length ? mixed.seed : mixed.queue, this.subjectOf);
+    if (key === null) return;
+    const target = slots.store(key);
+    if (target.resume) return;
+    await target.saveResume({ ...mixed, updatedAt: new Date().toISOString() });
+    await slots.store(null).saveResume(null);
   }
   private isMutatingReview = false;
   private readonly questionList = new QuestionListState();
@@ -209,7 +244,7 @@ export class MiaStudyView extends ItemView {
     this.ratingTapGuard = bindRatingTapGuard(this.contentEl);
     this.keyboardViewport = bindKeyboardViewport(this.contentEl);
     this.unsubscribers = [
-      this.plugin.index.subscribe(() => this.renderAfterDataChange()),
+      this.plugin.index.subscribe(() => { this.renderAfterDataChange(); this.loadNewMemorizationSlots(); }),
       // 첫 색인 중에는 화면 전체를 다시 그리지 않고 진행 문구만 바꾼다.
       this.plugin.index.subscribeProgress(() => {
         if (this.loadingEl?.isConnected) this.loadingEl.setText(loadingText(this.plugin.index.loadProgress));
@@ -222,6 +257,7 @@ export class MiaStudyView extends ItemView {
       }),
     ];
     this.render();
+    this.loadNewMemorizationSlots();
     this.adaptiveLayout = bindAdaptiveLayout(this.contentEl);
     this.registerDomEvent(this.contentEl.ownerDocument, "visibilitychange", () => {
       if (this.contentEl.ownerDocument.hidden) {
@@ -379,10 +415,10 @@ export class MiaStudyView extends ItemView {
       this.resetSessionState();
       this.sessionSeed = [...new Set(next.queue)];
       this.sessionStartedAt = Date.now();
-      const savedStore = this.resumeStoreFor(next.sessionMode);
+      const savedStore = this.resumeStoreFor(next.sessionMode, next.queue);
       const saved = savedStore.resume;
       let positionsRestored = false;
-      this.rememberMemorizationBefore(next.sessionMode);
+      this.rememberMemorizationBefore(next.sessionMode, next.queue);
       // 저장된 이어하기와 같은 세션·위치를 복원할 때만 그 이어하기를 자동 저장의 기준으로 삼는다.
       this.resumeBase = saved && !recoveredRatingId && saved.sessionMode === next.sessionMode && saved.queueIndex === next.queueIndex
         && saved.queue.length === next.queue.length && saved.queue.every((id, index) => id === next.queue[index])
@@ -429,7 +465,7 @@ export class MiaStudyView extends ItemView {
    * 시험(일반복습)은 평가가 바로 저장되므로 묻지 않고 나간다.
    */
   private exitStudy(): void {
-    if (!this.readOnlyBrowse || !this.plugin.memorizationResume || this.blockedSelection || this.queueIndex >= this.queue.length) {
+    if (!this.readOnlyBrowse || !this.plugin.memorizationResumes || this.blockedSelection || this.queueIndex >= this.queue.length) {
       this.navigate("dashboard");
       return;
     }
@@ -442,7 +478,7 @@ export class MiaStudyView extends ItemView {
 
   private leaveMemorization(save: boolean): void {
     if (this.closed || this.route !== "study") return;
-    const memorization = this.plugin.memorizationResume;
+    const memorization = this.plugin.memorizationResumes ? this.resumeStore : null;
     if (save || !memorization || !this.readOnlyBrowse) {
       this.saveStudyPosition();
       this.navigate("dashboard");
@@ -489,7 +525,7 @@ export class MiaStudyView extends ItemView {
       state: { ...this.navigationState(), route },
     }));
     if (route === "dashboard") {
-      void Promise.all([this.plugin.studyUi.load(), this.plugin.memorizationResume?.load()]).then(() => {
+      void Promise.all([this.plugin.studyUi.load(), this.loadMemorizationSlots()]).then(() => {
         if (this.route === "dashboard" && !this.closed) {
           // Import the pre-update workspace only when no synced session file exists.
           // 암기 전용 칸은 새로 생긴 칸이라 옮겨 올 옛 기록이 없다(「그냥 나가기」로 비운 칸을 다시 채우지 않게).
@@ -537,13 +573,13 @@ export class MiaStudyView extends ItemView {
     if (this.closed || this.refreshingAfterReturn || this.isMutatingReview) return;
     this.refreshingAfterReturn = true;
     this.pollingOverview = interval;
-    const resumeSnapshot = () => JSON.stringify([this.plugin.studyUi.resume, this.plugin.memorizationResume?.resume ?? null]);
+    const resumeSnapshot = () => JSON.stringify([this.plugin.studyUi.resume, this.plugin.memorizationResumes?.snapshot() ?? null]);
     const previousResume = resumeSnapshot();
     try {
       await this.plugin.synchronizeStudyData();
       if (this.closed) return;
       await this.plugin.studyUi.load();
-      await this.plugin.memorizationResume?.load();
+      await this.loadMemorizationSlots();
       await this.plugin.reloadMemorizationMarks?.();
       if (this.closed || this.isMutatingReview || (interval && this.isOverview)) return;
       // A focus event can occur between pointerdown and click. Replacing unchanged
@@ -652,9 +688,33 @@ export class MiaStudyView extends ItemView {
     void saving.catch((error: unknown) => new Notice(`이어하기 위치 저장 실패: ${errorMessage(error)}`));
   }
 
-  /** 저장된 암기 위치(암기 전용 칸)에서 이어 본다. 전용 칸이 없으면 일반 이어하기와 같다. */
-  private resumeMemorization(): Promise<void> {
-    return this.resumeStudy(this.plugin.memorizationResume ?? this.plugin.studyUi);
+  /** 그 과목(null이면 여러 과목) 칸에 저장된 암기 위치부터 이어 본다. 암기 칸이 없으면 일반 이어하기와 같다. */
+  private resumeMemorization(subject: MemorizationSlotKey): Promise<void> {
+    const slots = this.plugin.memorizationResumes;
+    return this.resumeStudy(slots ? slots.store(subject) : this.plugin.studyUi);
+  }
+
+  /**
+   * 페이지의 시작 버튼에서 부르는 학습 시작. 암기는 같은 칸(과목)에 저장된 위치가 있으면
+   * 처음부터 볼지 저장된 곳부터 볼지 묻는다. 시험(일반복습)은 바로 시작한다.
+   */
+  private requestReview(questionIds?: string[], mode?: MiaSessionMode): void {
+    const slots = this.plugin.memorizationResumes;
+    const ids = questionIds ?? this.plugin.index.registered.map(question => question.id);
+    if (mode !== "browse" || !slots) { this.startReview(questionIds, mode); return; }
+    const key = memorizationSlotKey(ids, this.subjectOf);
+    const saved = slots.resume(key);
+    if (!saved) { this.startReview(questionIds, mode); return; }
+    const results = new Set(ids);
+    const savedIds = new Set(saved.seed.length ? saved.seed : saved.queue);
+    const sameSet = savedIds.size === results.size && [...savedIds].every(id => results.has(id));
+    const position = Math.min(saved.queueIndex + 1, saved.queue.length);
+    const lines = [`${key ?? "여러 과목"} 저장된 암기: ${position} / ${saved.queue.length} · ${new Date(saved.updatedAt).toLocaleString("ko-KR")} 저장`];
+    if (!sameSet) lines.push("저장된 암기는 지금 고른 문제와 다른 묶음입니다. 처음부터 암기하면 저장된 위치는 이번 암기로 바뀝니다.");
+    this.plugin.modalOpenGuard.open(dialogKey("memorization-start"), () => new MemorizationChoiceModal(this.app, "암기 시작", lines, [
+      { text: "처음부터 암기", cta: !sameSet, run: () => this.startReview(questionIds, mode) },
+      { text: `저장된 곳부터 암기 (${position}/${saved.queue.length})`, cta: sameSet, run: () => void this.resumeMemorization(key) },
+    ]));
   }
 
   private async resumeStudy(store: StudyUiStore = this.plugin.studyUi): Promise<void> {
@@ -1132,7 +1192,7 @@ export class MiaStudyView extends ItemView {
       get doc() { return view.contentEl.ownerDocument; },
       get component() { return view.renderComponent ?? view; },
       get renders() { return view.readingRenders; },
-      startReview: (questionIds, mode) => view.startReview(questionIds, mode),
+      startReview: (questionIds, mode) => view.requestReview(questionIds, mode),
       // The target and radar buttons explicitly request an ordered, early
       // recall test. Its grades still follow the ordinary FSRS save path.
       startFocusedReview: (questionIds) => view.startReview(questionIds, "recall", true),
@@ -1140,7 +1200,7 @@ export class MiaStudyView extends ItemView {
         if (!view.closed) openInterviewSetup(view.pages, entry, view);
       },
       resumeStudy: () => view.resumeStudy(),
-      resumeMemorization: () => view.resumeMemorization(),
+      resumeMemorization: subject => view.resumeMemorization(subject),
       navigate: (route) => view.navigate(route),
       showDashboard: () => view.showDashboard(),
       showQuestions: (review, subject) => view.showQuestions(review, subject),

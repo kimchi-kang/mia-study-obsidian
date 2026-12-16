@@ -66,7 +66,12 @@ export function readOverview(ctx: StudyPageContext, route: OverviewRoute): Overv
   const { fresh: availableNew, due: availableDue } = countReviewQueue(questions, reviews, fsrs, queueOptions);
   const saved = studyUi.resume;
   const current = saved ? index.questionById(saved.queue[saved.queueIndex] ?? saved.seed[0] ?? "") : undefined;
-  const memorization = ctx.plugin.memorizationResume?.resume ?? null;
+  const slots = ctx.plugin.memorizationResumes;
+  const memorization = slots?.resume(null) ?? null;
+  const savedPosition = (subject: string) => {
+    const resume = slots?.resume(subject);
+    return resume ? { position: Math.min(resume.queueIndex + 1, resume.queue.length), length: resume.queue.length } : null;
+  };
   const memorizationCurrent = memorization ? index.questionById(memorization.queue[memorization.queueIndex] ?? memorization.seed[0] ?? "") : undefined;
   const crossFileDuplicates = index.crossFileDuplicates;
   return {
@@ -74,7 +79,7 @@ export function readOverview(ctx: StudyPageContext, route: OverviewRoute): Overv
     stableRatio: counts.total ? Math.round(counts.stable / counts.total * 100) : 0,
     weak: counts.again + counts.hard, availableNew, availableDue,
     // 오늘 할 일이 있는 과목이 위로 오게 복습 많은 순으로 두고, 같으면 기존 이름순을 지킨다(안정 정렬).
-    cards: cards.map(({ again, hard, good, easy, ...card }) => ({ ...card, weak: again + hard })).sort((a, b) => b.due - a.due),
+    cards: cards.map(({ again, hard, good, easy, ...card }) => ({ ...card, weak: again + hard, memorization: savedPosition(card.subject) })).sort((a, b) => b.due - a.due),
     resume: saved ? { current: current ? { heading: current.heading, filePath: current.filePath, subject: current.subject } : undefined,
       mode: saved.sessionMode, position: Math.min(saved.queueIndex + 1, saved.queue.length), length: saved.queue.length,
       waiting: saved.queueIndex >= saved.queue.length && saved.sessionMode === "recall", updatedAt: saved.updatedAt } : null,
@@ -106,10 +111,11 @@ type DashboardOverview = OverviewCommon & {
   streak: number;
   total: number; due: number; fresh: number; easy: number; today: number; stableRatio: number; weak: number;
   availableNew: number; availableDue: number;
-  cards: Array<SubjectCard & { weak: number }>;
+  /** memorization: 그 과목 칸에 저장된 암기 위치. */
+  cards: Array<SubjectCard & { weak: number; memorization: { position: number; length: number } | null }>;
   resume: { current: Pick<QuestionRecord, "heading" | "filePath" | "subject"> | undefined; mode: string;
     position: number; length: number; waiting: boolean; updatedAt: string } | null;
-  /** 암기 전용 칸에 저장된 암기 위치. */
+  /** 여러 과목 칸에 저장된 암기 위치(전체 암기 등). 과목별 위치는 cards[].memorization. */
   memorization: { current: Pick<QuestionRecord, "heading" | "filePath" | "subject"> | undefined;
     position: number; length: number; updatedAt: string } | null;
   pending: boolean; settingsConflicts: number;
@@ -269,15 +275,15 @@ export function renderDashboard(ctx: StudyPageContext, root: HTMLElement, overvi
   }
   const memorization = overview.memorization;
   if (memorization) {
-    // 암기 전용 칸. 시험 이어하기와 따로 두어, 시험을 봐도 암기 위치가 남는다.
+    // 여러 과목 암기 칸. 과목 하나만 암기한 위치는 그 과목 카드에 보인다.
     const card = action.createDiv({ cls: "mia-resume-card mia-memorization-resume-card" });
-    card.createEl("span", { text: "저장된 암기", cls: "mia-card-label" });
+    card.createEl("span", { text: "저장된 암기 · 여러 과목", cls: "mia-card-label" });
     const heading = card.createEl("h3");
     if (memorization.current) renderQuestionHeading(ctx, heading, memorization.current);
     else heading.setText("저장된 암기");
-    card.createEl("p", { text: `${memorization.current?.subject ?? ""} · 암기 · ${memorization.position} / ${memorization.length}` });
+    card.createEl("p", { text: `여러 과목 · 암기 · ${memorization.position} / ${memorization.length}` });
     card.createEl("small", { text: `${new Date(memorization.updatedAt).toLocaleString("ko-KR")} 저장`, cls: "mia-muted" });
-    card.createEl("button", { text: "이어서 암기", cls: "mia-secondary-action" }).addEventListener("click", () => void ctx.resumeMemorization());
+    card.createEl("button", { text: "이어서 암기", cls: "mia-secondary-action" }).addEventListener("click", () => void ctx.resumeMemorization(null));
   }
   if (limited) actions.createEl("button", { text: "학습량 확인" }).addEventListener("click", () => ctx.openStudySettings());
   // 목표일 띠와 취약 문제 띠는 한 묶음으로 두어 넓은 창에서는 좌우 2열로 놓는다.
@@ -304,7 +310,7 @@ export function renderDashboard(ctx: StudyPageContext, root: HTMLElement, overvi
 
   if (overview.cards.length) {
     const subjectGrid = root.createDiv({ cls: "mia-subject-grid" });
-    for (const { subject, due: subjectDue, fresh: subjectNew, weak: subjectWeak, studied, total, canStart } of overview.cards) {
+    for (const { subject, due: subjectDue, fresh: subjectNew, weak: subjectWeak, studied, total, canStart, memorization: savedMemorization } of overview.cards) {
       const card = subjectGrid.createDiv({ cls: "mia-subject-card" });
       // 과목 이름 줄을 누르면 그 과목 문제 목록을 바로 연다.
       const titleRow = card.createDiv({ cls: "mia-card-title-row" });
@@ -328,6 +334,11 @@ export function renderDashboard(ctx: StudyPageContext, root: HTMLElement, overvi
       newChip.dataset.tone = subjectNew > 0 ? "new" : "idle";
       const weakChip = chips.createEl("span", { text: `취약 ${subjectWeak}`, cls: "mia-count-chip" });
       weakChip.dataset.tone = subjectWeak > 0 ? "again" : "idle";
+      // 이 과목만 암기하다 저장한 위치. 「암기」를 누르면 처음부터·저장된 곳부터를 고른다.
+      if (savedMemorization) {
+        const memoChip = chips.createEl("span", { text: `암기 저장 ${savedMemorization.position}/${savedMemorization.length}`, cls: "mia-count-chip mia-memorization-chip" });
+        memoChip.dataset.tone = "idle";
+      }
       const subjectActions = card.createDiv({ cls: "mia-inline-actions" });
       const review = subjectActions.createEl("button", { text: "시험", cls: "mia-secondary-action" });
       review.disabled = !canStart;

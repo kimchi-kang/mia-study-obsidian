@@ -162,9 +162,9 @@
 | --- | --- |
 | `.obsidian/plugins/mia-study/data.json` | 복습 기록·MIA 설정 |
 | `.obsidian/plugins/mia-study/ui-state.json` | 시험(일반복습) 이어하기 위치 |
-| `.obsidian/plugins/mia-study/memorization-resume.json` | 저장된 암기 위치(1.12.7~) |
+| `.obsidian/plugins/mia-study/memorization-resume*.json` | 저장된 암기 위치(1.12.7~, 1.12.8부터 과목마다 파일 하나) |
 | `.obsidian/plugins/mia-study/marks.json` | 암기 표시(1.11.0~) |
-| `MIA Study Sync/` 폴더 전체 | 범용 동기화를 켠 경우의 위 내용(`study-data.md`, `study-resume.md`, `memorization-resume.md`, `study-marks.md`, `sync-mode.md`) |
+| `MIA Study Sync/` 폴더 전체 | 범용 동기화를 켠 경우의 위 내용(`study-data.md`, `study-resume.md`, `memorization-resume*.md`, `study-marks.md`, `sync-mode.md`) |
 
 `MIA Study Sync/` 안의 파일은 보관함의 일반 `.md` 파일처럼 보이지만 노트가 아니다. 문제은행 일괄 수정·검색 치환·정리 작업의 대상에서 빼고, 이 폴더 안에 문제은행이나 백업을 만들지 않는다.
 

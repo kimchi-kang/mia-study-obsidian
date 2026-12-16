@@ -21,8 +21,8 @@ export interface StudyPageContext {
   startFocusedReview(questionIds: string[]): void;
   openInterview(entry: InterviewEntry): void;
   resumeStudy(): Promise<void>;
-  /** 암기 전용 칸에 저장된 위치부터 암기를 이어 본다. */
-  resumeMemorization(): Promise<void>;
+  /** 그 과목(null이면 여러 과목) 칸에 저장된 위치부터 암기를 이어 본다. */
+  resumeMemorization(subject: string | null): Promise<void>;
   navigate(route: MiaRoute): void;
   showDashboard(): void;
   showQuestions(review: ReviewFilter, subject?: string): void;

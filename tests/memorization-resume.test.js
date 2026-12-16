@@ -3,6 +3,7 @@ import { FsrsService } from "../src/core/fsrs-service";
 import { DEFAULT_SETTINGS } from "../src/core/models";
 import { MemorizationMarkStore } from "../src/services/memorization-mark-store";
 import { StudyUiStore } from "../src/services/study-ui-store";
+import { MemorizationResumeSlots, memorizationSlotId } from "../src/services/memorization-resume-slots";
 import { ModalOpenGuard } from "../src/ui/modal-open-guard";
 import { MiaStudyView } from "../src/ui/study-view";
 import { createLayoutDom } from "./fixtures/study-layout-render";
@@ -88,12 +89,13 @@ async function setup({ memorizationSlot = true } = {}) {
   await marks.load();
   const studyUi = new StudyUiStore(app, "ui-state.json");
   studyUi.updateAppearance({ memorizationOrder: "sequential" });
-  const memorizationResume = memorizationSlot ? new StudyUiStore(app, "memorization-resume.json") : undefined;
+  const slotPath = id => id ? `memorization-resume-${id}.json` : "memorization-resume.json";
+  const memorizationResumes = memorizationSlot ? new MemorizationResumeSlots(id => new StudyUiStore(app, slotPath(id))) : undefined;
   const fsrs = new FsrsService({ targetRetention: 0.9, maximumIntervalDays: 36500 });
   const reviews = {};
   const plugin = {
     manifest: { version: "1.0.0" },
-    studyUi, memorizationResume, fsrs, memorizationMarks: marks,
+    studyUi, memorizationResumes, fsrs, memorizationMarks: marks,
     modalOpenGuard: new ModalOpenGuard(),
     synchronizeStudyData: async () => {},
     openQuestionDetail: vi.fn().mockResolvedValue(undefined),
@@ -115,19 +117,38 @@ async function setup({ memorizationSlot = true } = {}) {
   const findButton = text => buttons().find(button => button.textContent === text);
   const findStarting = text => buttons().find(button => button.textContent.startsWith(text));
   const exit = () => root.querySelector(".mia-focus-exit").click();
-  const settle = () => vi.waitFor(async () => { await studyUi.load(); await memorizationResume?.load(); });
-  return { app, files, root, plugin, studyUi, memorizationResume, findButton, findStarting, exit, settle };
+  const settle = () => vi.waitFor(async () => { await studyUi.load(); await memorizationResumes?.load(["지리학", "통계"]); });
+  const slot = subject => memorizationResumes.resume(subject);
+  const saveAndExit = () => { exit(); findButton("저장 후 나가기").click(); };
+  return { app, files, root, plugin, studyUi, memorizationResumes, slot, slotPath, findButton, findStarting, exit, saveAndExit, settle };
 }
 
-it("암기 위치는 전용 칸에 저장되고 시험 이어하기를 덮어쓰지 않는다", async () => {
-  const { studyUi, memorizationResume, findButton } = await setup();
+it("한 과목 암기는 그 과목 칸에 저장되고 시험 이어하기를 덮어쓰지 않는다", async () => {
+  const { studyUi, slot, findButton } = await setup();
   view.startReview(["delta", "dune"], "recall");
   const recall = studyUi.resume;
   expect(recall).toMatchObject({ sessionMode: "recall", queue: ["delta", "dune"] });
   view.startReview(["delta", "dune", "fjord"], "browse");
   findButton("다음 문제 →").click();
-  expect(memorizationResume.resume).toMatchObject({ sessionMode: "browse", queue: ["delta", "dune", "fjord"], queueIndex: 1 });
+  expect(slot("지리학")).toMatchObject({ sessionMode: "browse", queue: ["delta", "dune", "fjord"], queueIndex: 1 });
+  expect(slot(null)).toBeNull();
   expect(studyUi.resume).toEqual(recall);
+});
+
+it("과목마다 따로 저장하고, 여러 과목이 섞인 암기는 여러 과목 칸에 둔다", async () => {
+  const { slot, findButton, saveAndExit } = await setup();
+  view.startReview(["delta", "dune", "fjord"], "browse");
+  findButton("다음 문제 →").click();
+  saveAndExit();
+  view.startReview(["median"], "browse");
+  saveAndExit();
+  view.startReview(["median", "delta", "dune"], "browse");
+  findButton("다음 문제 →").click();
+  findButton("다음 문제 →").click();
+  saveAndExit();
+  expect(slot("지리학")).toMatchObject({ queue: ["delta", "dune", "fjord"], queueIndex: 1 });
+  expect(slot("통계")).toMatchObject({ queue: ["median"], queueIndex: 0 });
+  expect(slot(null)).toMatchObject({ queueIndex: 2 });
 });
 
 it("암기 중 학습 나가기는 저장 여부를 묻고, 취소하면 그대로 남는다", async () => {
@@ -142,84 +163,93 @@ it("암기 중 학습 나가기는 저장 여부를 묻고, 취소하면 그대�
   expect(view.getState()).toMatchObject({ route: "study", sessionMode: "browse", queueIndex: 1 });
 });
 
-it("저장 후 나가기 → 대시보드의 저장된 암기에서 같은 위치로 이어 본다", async () => {
-  const { root, memorizationResume, findButton, exit } = await setup();
+it("대시보드 과목 카드에 저장 위치가 보이고, 과목 암기에서 저장된 곳부터 이어 본다", async () => {
+  const { root, findButton, findStarting, saveAndExit } = await setup();
   view.startReview(["delta", "dune", "fjord"], "browse");
   findButton("다음 문제 →").click();
-  exit();
-  findButton("저장 후 나가기").click();
+  saveAndExit();
   expect(view.getState()).toMatchObject({ route: "dashboard" });
-  expect(memorizationResume.resume).toMatchObject({ queueIndex: 1 });
-  await vi.waitFor(() => expect(root.querySelector(".mia-memorization-resume-card")?.textContent).toContain("2 / 3"));
-  findButton("이어서 암기").click();
+  const card = () => [...root.querySelectorAll(".mia-subject-card")].find(element => element.textContent.includes("지리학"));
+  await vi.waitFor(() => expect(card()?.querySelector(".mia-memorization-chip")?.textContent).toBe("암기 저장 2/3"));
+  expect(root.querySelector(".mia-memorization-resume-card")).toBeNull();
+  [...card().querySelectorAll("button")].find(button => button.textContent === "암기").click();
+  expect(document.body.textContent).not.toContain("다른 묶음");
+  findStarting("저장된 곳부터 암기 (2/3)").click();
   await vi.waitFor(() => expect(view.getState()).toMatchObject({ route: "study", sessionMode: "browse", queue: ["delta", "dune", "fjord"], queueIndex: 1 }));
 });
 
-it("다른 기기에서도 저장된 암기 위치를 읽는다", async () => {
-  const { files, findButton, exit, settle } = await setup();
+it("여러 과목 암기는 대시보드의 저장된 암기 카드에서 이어 본다", async () => {
+  const { root, findButton, saveAndExit } = await setup();
+  view.startReview(["delta", "median"], "browse");
+  findButton("다음 문제 →").click();
+  saveAndExit();
+  await vi.waitFor(() => expect(root.querySelector(".mia-memorization-resume-card")?.textContent).toContain("여러 과목"));
+  findButton("이어서 암기").click();
+  await vi.waitFor(() => expect(view.getState()).toMatchObject({ route: "study", queue: ["delta", "median"], queueIndex: 1 }));
+});
+
+it("다른 기기에서도 과목별 암기 위치를 읽는다", async () => {
+  const { files, slotPath, findButton, saveAndExit, settle } = await setup();
   view.startReview(["delta", "dune", "fjord"], "browse");
   findButton("다음 문제 →").click();
   findButton("다음 문제 →").click();
-  exit();
-  findButton("저장 후 나가기").click();
+  saveAndExit();
   await settle();
-  const other = new StudyUiStore(device(files), "memorization-resume.json");
+  const other = new StudyUiStore(device(files), slotPath(memorizationSlotId("지리학")));
   await other.load();
   expect(other.resume).toMatchObject({ sessionMode: "browse", queue: ["delta", "dune", "fjord"], queueIndex: 2 });
 });
 
-it("그냥 나가기는 이번 진행을 버리고 시작 전 저장 위치로 되돌린다", async () => {
-  const { memorizationResume, findButton, exit, settle } = await setup();
+it("그냥 나가기는 이번 진행을 버리고 그 과목의 시작 전 저장 위치로 되돌린다", async () => {
+  const { slot, findButton, exit, saveAndExit, settle } = await setup();
   view.startReview(["delta", "dune", "fjord"], "browse");
   findButton("다음 문제 →").click();
-  exit();
-  findButton("저장 후 나가기").click();
-  view.startReview(["median", "delta"], "browse");
+  saveAndExit();
+  view.startReview(["fjord", "delta"], "browse");
   findButton("다음 문제 →").click();
   exit();
   findButton("그냥 나가기").click();
   expect(view.getState()).toMatchObject({ route: "dashboard" });
   await settle();
-  expect(memorizationResume.resume).toMatchObject({ queue: ["delta", "dune", "fjord"], queueIndex: 1 });
+  expect(slot("지리학")).toMatchObject({ queue: ["delta", "dune", "fjord"], queueIndex: 1 });
   expect(notices).toEqual([]);
 });
 
-it("저장된 위치가 없을 때 그냥 나가기는 암기 칸을 비운다", async () => {
-  const { root, memorizationResume, findButton, exit, settle } = await setup();
+it("저장된 위치가 없을 때 그냥 나가기는 그 과목 칸을 비운다", async () => {
+  const { root, slot, findButton, exit, settle } = await setup();
   view.startReview(["delta", "dune"], "browse");
   findButton("다음 문제 →").click();
   exit();
   findButton("그냥 나가기").click();
   await settle();
-  expect(memorizationResume.resume).toBeNull();
-  expect(root.querySelector(".mia-memorization-resume-card")).toBeNull();
+  expect(slot("지리학")).toBeNull();
+  expect(root.querySelector(".mia-memorization-chip")).toBeNull();
 });
 
-it("검색 결과 암기는 저장 위치가 있으면 처음부터·저장된 곳부터를 고른다", async () => {
-  const { root, findButton, findStarting, exit } = await setup();
-  view.startReview(["delta", "dune", "fjord", "median"], "browse");
+it("검색 결과 암기는 같은 과목 칸에 저장 위치가 있으면 처음부터·저장된 곳부터를 고른다", async () => {
+  const { root, findButton, findStarting, saveAndExit } = await setup();
+  view.startReview(["delta", "dune"], "browse");
   findButton("다음 문제 →").click();
-  findButton("다음 문제 →").click();
-  exit();
-  findButton("저장 후 나가기").click();
-  view.showQuestions("all");
-  findButton("검색 결과 암기").click();
-  expect(document.body.textContent).not.toContain("다른 문제 묶음");
-  findStarting("저장된 곳부터 암기 (3/4)").click();
-  await vi.waitFor(() => expect(view.getState()).toMatchObject({ route: "study", sessionMode: "browse", queueIndex: 2 }));
-
-  exit();
-  findButton("저장 후 나가기").click();
+  saveAndExit();
   view.showQuestions("all");
   const subject = root.querySelector('[aria-label="과목 필터"]');
   subject.value = "지리학";
   subject.dispatchEvent(new window.Event("change"));
   findButton("검색 결과 암기").click();
-  expect(document.body.textContent).toContain("다른 문제 묶음");
+  expect(document.body.textContent).toContain("다른 묶음");
+  expect(findStarting("저장된 곳부터 암기 (2/2)")).toBeDefined();
   findButton("처음부터 암기").click();
   const state = view.getState();
   expect(state).toMatchObject({ route: "study", sessionMode: "browse", queueIndex: 0 });
   expect([...state.queue].sort()).toEqual(["delta", "dune", "fjord"]);
+
+  saveAndExit();
+  view.showQuestions("all");
+  root.querySelector('[aria-label="과목 필터"]').value = "통계";
+  root.querySelector('[aria-label="과목 필터"]').dispatchEvent(new window.Event("change"));
+  findButton("검색 결과 암기").click();
+  expect(findButton("처음부터 암기")).toBeUndefined();
+  expect(view.getState()).toMatchObject({ route: "study", queue: ["median"], queueIndex: 0 });
 });
 
 it("저장된 암기가 없으면 검색 결과 암기를 바로 시작한다", async () => {
@@ -227,6 +257,18 @@ it("저장된 암기가 없으면 검색 결과 암기를 바로 시작한다", 
   findButton("검색 결과 암기").click();
   expect(findButton("처음부터 암기")).toBeUndefined();
   expect(view.getState()).toMatchObject({ route: "study", sessionMode: "browse", queueIndex: 0 });
+});
+
+it("1.12.7의 단일 암기 칸에 남은 한 과목 암기는 그 과목 칸으로 옮긴다", async () => {
+  const { memorizationResumes, slot, settle } = await setup();
+  await memorizationResumes.store(null).saveResume({
+    queue: ["delta", "dune"], seed: ["delta", "dune"], skipped: [], queueIndex: 1, answerVisible: true,
+    sessionMode: "browse", updatedAt: "2026-12-15T00:00:00.000Z",
+  });
+  view.showDashboard();
+  await vi.waitFor(() => expect(slot("지리학")).toMatchObject({ queue: ["delta", "dune"], queueIndex: 1 }));
+  await settle();
+  expect(slot(null)).toBeNull();
 });
 
 it("시험(일반복습)과 끝까지 본 암기는 묻지 않고 나간다", async () => {
@@ -242,7 +284,7 @@ it("시험(일반복습)과 끝까지 본 암기는 묻지 않고 나간다", as
   expect(view.getState()).toMatchObject({ route: "dashboard" });
 });
 
-it("암기 전용 칸이 없으면 예전처럼 바로 나간다", async () => {
+it("암기 칸이 없으면 예전처럼 바로 나간다", async () => {
   const { findButton, exit } = await setup({ memorizationSlot: false });
   view.startReview(["delta", "dune"], "browse");
   exit();
