@@ -271,6 +271,26 @@ it("1.12.7의 단일 암기 칸에 남은 한 과목 암기는 그 과목 칸으
   expect(slot(null)).toBeNull();
 });
 
+it("앱을 다시 켜 색인보다 먼저 복원된 암기도 그 과목 칸 기준으로 그냥 나가기를 되돌린다", async () => {
+  const { plugin, memorizationResumes, slot, findButton, exit, settle } = await setup();
+  const resume = (queue, queueIndex) => ({ queue, seed: queue, skipped: [], queueIndex, answerVisible: true, sessionMode: "browse", updatedAt: "2026-12-15T00:00:00.000Z" });
+  await memorizationResumes.store("지리학").saveResume(resume(["delta", "dune", "fjord"], 1));
+  await memorizationResumes.store(null).saveResume(resume(["delta", "median"], 1));
+  const ready = plugin.index;
+  plugin.index = { ...ready, isReady: false, registered: [], questionById: () => undefined };
+  await view.setState({ route: "study", sessionMode: "browse", queue: ["delta", "dune", "fjord"], queueIndex: 1, answerVisible: true }, {});
+  plugin.index = ready;
+  view.render();
+  view.loadNewMemorizationSlots();
+  await vi.waitFor(() => expect(view.memorizationBefore).toMatchObject({ queueIndex: 1 }));
+  findButton("다음 문제 →").click();
+  exit();
+  findButton("그냥 나가기").click();
+  await settle();
+  expect(slot("지리학")).toMatchObject({ queue: ["delta", "dune", "fjord"], queueIndex: 1 });
+  expect(slot(null)).toMatchObject({ queue: ["delta", "median"] });
+});
+
 it("시험(일반복습)과 끝까지 본 암기는 묻지 않고 나간다", async () => {
   const { findButton, exit } = await setup();
   view.startReview(["delta"], "recall");

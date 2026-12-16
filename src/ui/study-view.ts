@@ -126,6 +126,11 @@ export class MiaStudyView extends ItemView {
   private get readOnlyBrowse(): boolean { return this.sessionMode === "browse"; }
   /** 마지막으로 알아낸 암기 칸 열쇠. 색인이 아직 문제를 모를 때 대신 쓴다. */
   private memorizationKeyCache: MemorizationSlotKey = null;
+  /**
+   * 작업 공간 복원이 첫 색인보다 먼저 와서 암기 세션의 과목 칸을 아직 모르는 상태.
+   * 색인이 준비되면 그 과목 칸을 읽어 시작 전 상태와 자동 저장 기준을 다시 잡는다.
+   */
+  private memorizationSlotPending = false;
   private subjectOf = (id: string): string | undefined => this.plugin.index.questionById(id)?.subject;
   /** 암기 세션의 저장 칸 열쇠: 한 과목이면 그 과목, 여러 과목이면 null(여러 과목 칸). */
   private memorizationKey(ids: readonly string[] = this.sessionSeed.length ? this.sessionSeed : this.queue): MemorizationSlotKey {
@@ -141,10 +146,30 @@ export class MiaStudyView extends ItemView {
   /** 암기 칸을 쓰는 세션의 시작 직전 상태를 기억한다. */
   private rememberMemorizationBefore(mode: MiaSessionMode, ids?: readonly string[]): void {
     const slots = this.plugin.memorizationResumes;
+    this.memorizationSlotPending = false;
     this.memorizationBefore = mode === "browse" && slots ? slots.store(this.memorizationKey(ids)).resume : undefined;
   }
+  /** 복원 때 몰랐던 암기 세션의 과목 칸을 색인이 준비된 뒤 읽고, 시작 전 상태·자동 저장 기준을 그 칸으로 맞춘다. */
+  private resolvePendingMemorizationSlot(): void {
+    const slots = this.plugin.memorizationResumes;
+    if (!this.memorizationSlotPending || !slots || !this.plugin.index.isReady) return;
+    this.memorizationSlotPending = false;
+    if (this.sessionMode !== "browse" || !this.queue.some(id => this.subjectOf(id) !== undefined)) return;
+    const store = this.resumeStore;
+    const queue = [...this.queue];
+    void store.load().then(() => {
+      if (this.closed || this.sessionMode !== "browse" || this.resumeStore !== store
+        || queue.length !== this.queue.length || queue.some((id, index) => id !== this.queue[index])) return;
+      const saved = store.resume;
+      this.memorizationBefore = saved;
+      if (this.resumeBase === null && saved?.sessionMode === "browse" && saved.queueIndex === this.queueIndex
+        && saved.queue.length === queue.length && saved.queue.every((id, index) => id === queue[index])) this.resumeBase = store.resumeUpdatedAt;
+    }, (error: unknown) => new Notice(`저장된 암기 위치 불러오기 실패: ${errorMessage(error)}`));
+  }
+
   /** 새로 색인된 과목의 암기 칸만 읽어, 대시보드 과목 카드에 저장 위치가 보이게 한다. */
   private loadNewMemorizationSlots(): void {
+    this.resolvePendingMemorizationSlot();
     const slots = this.plugin.memorizationResumes;
     if (!slots || !this.plugin.index.isReady) return;
     const subjects = new Set(this.plugin.index.registered.map(question => question.subject));
@@ -419,6 +444,9 @@ export class MiaStudyView extends ItemView {
       const saved = savedStore.resume;
       let positionsRestored = false;
       this.rememberMemorizationBefore(next.sessionMode, next.queue);
+      this.memorizationSlotPending = next.sessionMode === "browse" && Boolean(this.plugin.memorizationResumes)
+        && !next.queue.some(id => this.subjectOf(id) !== undefined);
+      if (this.memorizationSlotPending) this.memorizationBefore = undefined;
       // 저장된 이어하기와 같은 세션·위치를 복원할 때만 그 이어하기를 자동 저장의 기준으로 삼는다.
       this.resumeBase = saved && !recoveredRatingId && saved.sessionMode === next.sessionMode && saved.queueIndex === next.queueIndex
         && saved.queue.length === next.queue.length && saved.queue.every((id, index) => id === next.queue[index])
