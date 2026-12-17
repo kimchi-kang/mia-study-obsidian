@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Major Study · Obsidian 전공 공부 플러그인</title>
-<meta name="description" content="Obsidian 안에서 전공 질문을 모으고, 키워드로 연결하고, FSRS-6로 복습하는 플러그인. 정식 1.12.9 다운로드와 설치 안내.">
+<meta name="description" content="Obsidian 안에서 전공 질문을 모으고, 키워드로 연결하고, FSRS-6로 복습하는 플러그인. 정식 1.12.10 다운로드와 설치 안내.">
 <meta property="og:title" content="Major Study · Obsidian 전공 공부 플러그인">
-<meta property="og:description" content="질문·키워드·FSRS-6 복습을 Obsidian 안에서. 정식 1.12.9.">
+<meta property="og:description" content="질문·키워드·FSRS-6 복습을 Obsidian 안에서. 정식 1.12.10.">
 <meta property="og:image" content="https://kimchi-kang.github.io/mia-study-obsidian/assets/screens/desktop-dashboard.jpg">
 <meta property="og:type" content="website">
 <link rel="alternate" type="text/plain" href="llms.txt" title="AI용 안내 (llms.txt)">
@@ -416,7 +416,7 @@ footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-cont
   <div class="wrap">
     <div class="hero-grid">
       <div>
-        <span class="ver">정식 1.12.9</span>
+        <span class="ver">정식 1.12.10</span>
         <h1>질문을 모으고,<br><em>잊기 전에</em><br>다시 꺼낸다.</h1>
         <p class="lead">Obsidian 안에서 과목·질문·키워드를 폼으로 관리하고, FSRS-6로 복습 시점을 잡아 주는 공부 플러그인. Markdown을 직접 쓰지 않아도 되고, 문제마다 노트를 만들지도 않습니다. 플러그인 화면은 완전 검정 바탕 위에 그림자로 솟고 파인 둥근 카드를 쓰는 어두운 소프트 뉴모피즘입니다.</p>
         <div class="cta">
@@ -773,11 +773,11 @@ footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-cont
         <h3>ZIP 직접 설치</h3>
         <ol>
           <li>보관함을 백업하고 Obsidian을 닫습니다.</li>
-          <li><a href="https://github.com/kimchi-kang/mia-study-obsidian/releases/download/1.12.9/mia-study-1.12.9.zip">ZIP</a>의 <code>main.js</code> <code>styles.css</code> <code>manifest.json</code> 세 파일을 아래 폴더에 복사합니다.<code class="blk">.obsidian/<wbr>plugins/<wbr>mia-study/</code></li>
+          <li><a href="https://github.com/kimchi-kang/mia-study-obsidian/releases/download/1.12.10/mia-study-1.12.10.zip">ZIP</a>의 <code>main.js</code> <code>styles.css</code> <code>manifest.json</code> 세 파일을 아래 폴더에 복사합니다.<code class="blk">.obsidian/<wbr>plugins/<wbr>mia-study/</code></li>
           <li><code>data.json</code>, <code>ui-state.json</code>은 그대로 둡니다. 학습 기록이 여기 있습니다.</li>
           <li>Obsidian을 다시 엽니다.</li>
         </ol>
-        <p class="links"><a href="https://github.com/kimchi-kang/mia-study-obsidian/releases/download/1.12.9/SHA256SUMS">SHA256SUMS</a> · <a href="https://github.com/kimchi-kang/mia-study-obsidian/blob/main/INSTALL.md">INSTALL.md</a></p>
+        <p class="links"><a href="https://github.com/kimchi-kang/mia-study-obsidian/releases/download/1.12.10/SHA256SUMS">SHA256SUMS</a> · <a href="https://github.com/kimchi-kang/mia-study-obsidian/blob/main/INSTALL.md">INSTALL.md</a></p>
       </div>
     </div>
   </div>
@@ -788,13 +788,14 @@ footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-cont
     <div class="sh"><span class="shape" aria-hidden="true"></span><h2>최신 업데이트</h2><span class="num">08</span></div>
     <div class="upd">
       <div class="l">
-        <div class="big">1.12.9</div>
-        <p>2026년 12월 16일</p>
-        <p><a href="https://github.com/kimchi-kang/mia-study-obsidian/releases/tag/1.12.9">릴리스 노트 →</a></p>
+        <div class="big">1.12.10</div>
+        <p>2026년 12월 17일</p>
+        <p><a href="https://github.com/kimchi-kang/mia-study-obsidian/releases/tag/1.12.10">릴리스 노트 →</a></p>
       </div>
       <div class="r">
         <h3>과목별 암기 위치 저장</h3>
         <ul>
+          <li>1.12.10: 편집 창에서 바로 질문 삭제. 학습·암기 화면에서 편집을 눌러 질문 삭제…를 고르면 확인 뒤 지우고 다음 문제로 넘어감.</li>
           <li>1.12.9: 앱을 다시 켜 복원된 암기 화면에서 그냥 나가기가 다른 암기 내용을 과목 칸에 덮어쓸 수 있던 문제 수정.</li>
           <li>1.12.8: 암기 저장 위치를 과목마다 따로 둠. 과목 카드에 암기 저장 n/m 표시, 어디서 암기를 시작해도 처음부터·저장된 곳부터를 고름.</li>
           <li>1.12.7: 암기 위치를 시험 이어하기와 따로 저장해 시험을 봐도 남고 다른 기기에서도 이어 봄. 암기 중 학습 나가기에서 저장 후 나가기·그냥 나가기, 검색 결과 암기에서 처음부터·저장된 곳부터를 고름.</li>

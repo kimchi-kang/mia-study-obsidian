@@ -1284,7 +1284,12 @@ export class MiaStudyView extends ItemView {
           this.changedGradedAnswers.add(id);
           new Notice("정답이 수정되었습니다. 기존 평가는 유지됩니다. 자동 재채점하지 않으므로 답안을 확인한 뒤 필요하면 직접 다시 평가하세요.");
         }
-      }, active);
+      }, active, () => {
+        // 편집 창에서 직접 지운 문제는 "찾을 수 없음" 안내 대신 다음 문제로 넘긴다.
+        if (this.closed || this.plugin.index.questionById(id)) return;
+        if (this.editedSessionQuestion === id) this.editedSessionQuestion = null;
+        if (this.route === "study") this.render();
+      });
     } catch (error) {
       if (!active()) return;
       new Notice(`문제 편집 열기 실패: ${errorMessage(error)}`);

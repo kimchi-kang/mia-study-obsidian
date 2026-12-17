@@ -450,6 +450,20 @@ describe("manual question follow-up selection", () => {
     modal.onOpen(); await modal.contentEl.find("저장").handlers.get("click")();
     expect(save.mock.calls[0][0].followUpLinks).toBeUndefined();
   });
+  it("offers question deletion only when editing an existing question with a delete handler", () => {
+    const onDelete = vi.fn();
+    const editing = new ManagedQuestionModal({}, ["과목"], "키워드", question, new Map(), vi.fn(), [], undefined, undefined, undefined, [], onDelete);
+    editing.onOpen();
+    editing.contentEl.find("질문 삭제…").click();
+    expect(editing.close).toHaveBeenCalled();
+    expect(onDelete).toHaveBeenCalledTimes(1);
+    const creating = new ManagedQuestionModal({}, ["과목"], "키워드", null, new Map(), vi.fn(), [], undefined, undefined, undefined, [], onDelete);
+    creating.onOpen();
+    expect(creating.contentEl.find("질문 삭제…")).toBeUndefined();
+    const withoutHandler = new ManagedQuestionModal({}, ["과목"], "키워드", question, new Map(), vi.fn(), []);
+    withoutHandler.onOpen();
+    expect(withoutHandler.contentEl.find("질문 삭제…")).toBeUndefined();
+  });
 });
 
 

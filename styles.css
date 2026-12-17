@@ -1476,6 +1476,7 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-editor-actions .setting-item-info { display: none; }
 .mia-editor-actions .setting-item-control { display: flex; justify-content: flex-end; gap: 8px; }
 .mia-editor-actions button { margin: 0; }
+.mia-editor-actions .mia-editor-delete { margin-right: auto; }
 .mia-keyword-meanings .setting-item-info { min-width: 0; overflow-wrap: anywhere; }
 .mia-keyboard-modal .modal-header { flex: 0 0 auto; }
 .mia-keyboard-modal .modal-content {

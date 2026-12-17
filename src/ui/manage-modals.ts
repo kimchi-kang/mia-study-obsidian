@@ -121,6 +121,7 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
     private readonly loadMeaning?: (keyword: KeywordReference, subject: string) => Promise<string>,
     private readonly onEditConnections?: () => void,
     private readonly keywordNotes: ReadonlyArray<{ name: string; target: string }> = [],
+    private readonly onDelete?: () => void,
   ) {
     super(app, "long");
     this.subject = existing?.subject ?? subjects[0] ?? "";
@@ -210,6 +211,18 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
     // mia-keyboard-actions: 휴대폰 키보드가 열렸을 때 키보드 닫기 버튼이 이 줄 안에 들어가 저장·취소를 가리지 않게 한다.
     const actions = this.contentEl.createDiv({ cls: "mia-editor-actions mia-keyboard-actions" });
     const buttons = new Setting(actions);
+    const { onDelete } = this;
+    if (existing && onDelete) {
+      // 편집 창을 닫은 뒤 확인 창에서 한 번 더 묻고 지운다. 저장 중에는 누르지 않는다.
+      buttons.addButton((button) => {
+        button.setButtonText("질문 삭제…").setWarning().onClick(() => {
+          if (this.saving) return;
+          this.close();
+          onDelete();
+        });
+        button.buttonEl.addClass("mia-editor-delete");
+      });
+    }
     buttons.addButton((button) => button.setButtonText(this.onClosed ? "취소하고 학습으로 돌아가기" : "취소").onClick(() => this.close()));
     buttons.addButton((button) => button.setButtonText("저장").setCta().onClick(async () => {
       if (this.saving) return;

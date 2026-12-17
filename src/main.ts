@@ -504,7 +504,7 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     ));
   }
 
-  async openManagedQuestionEditor(question: QuestionRecord | null = null, onClosed?: () => void, onSaved?: () => void, isActive?: () => boolean): Promise<void> {
+  async openManagedQuestionEditor(question: QuestionRecord | null = null, onClosed?: () => void, onSaved?: () => void, isActive?: () => boolean, onDeleted?: () => void): Promise<void> {
     const target = question ? question.id ?? `${question.filePath}:${question.location.headingLine}` : "new";
     await this.modalOpenGuard.openAsync(dialogKey("managed-question-editor", target), async () => {
       if (question) {
@@ -516,6 +516,7 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
       const meanings = question ? await this.loadKeywordMeanings(question) : new Map<string, string>();
       if (isActive && !isActive()) return null;
       let onEditConnections: (() => void) | undefined;
+      let onDelete: (() => void) | undefined;
       if (question) {
         const current = question.id ? this.index.questionById(question.id) : undefined;
         if (!current) throw new Error("원본 문제를 찾을 수 없습니다. 삭제 또는 ID 충돌 여부를 확인하세요.");
@@ -524,6 +525,11 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
           // 학습 화면의 복귀 처리가 포커스를 돌려준 뒤 연결 편집 창을 연다.
           queueMicrotask(() => { void openEditorWithNotice("문제 연결", () => this.openFollowUpEditor(current)); });
         };
+        const deletable = current.id ? { ...current, id: current.id } : null;
+        if (deletable) {
+          // 편집 창이 닫히고 학습 화면이 포커스를 되찾은 뒤 삭제 확인 창을 연다.
+          onDelete = () => { queueMicrotask(() => this.confirmDeleteQuestion(deletable, onDeleted)); };
+        }
       }
       const saver = createManagedQuestionEditorSaver(question, {
         update: (q, d, p) => this.updateManagedQuestion(q, d, p),
@@ -553,6 +559,7 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
         ),
         onEditConnections,
         this.keywordNotesForSuggestions(),
+        onDelete,
       );
     });
   }
@@ -583,7 +590,7 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     ));
   }
 
-  confirmDeleteQuestion(question: QuestionRecord & { id: string }): void {
+  confirmDeleteQuestion(question: QuestionRecord & { id: string }, onDeleted?: () => void): void {
     const hasSubjectNote = this.subjectNotes.containsQuestion(question)
       && this.app.vault.getAbstractFileByPath(this.subjectNotes.path(question.subject)) instanceof TFile;
     const location = hasSubjectNote ? `원문과 ${question.subject} 노트` : "원문";
@@ -592,7 +599,10 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
       "질문 삭제",
       `“${question.heading}”을 ${location}에서 삭제하고 FSRS 복습 기록도 제거합니다.`,
       "질문 삭제",
-      () => this.deleteManagedQuestion(question),
+      async () => {
+        await this.deleteManagedQuestion(question);
+        onDeleted?.();
+      },
     ));
   }
 
