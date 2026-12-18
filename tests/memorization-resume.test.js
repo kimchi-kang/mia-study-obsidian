@@ -53,6 +53,9 @@ beforeEach(() => {
 afterEach(async () => {
   await view?.onClose();
   view = undefined;
+  // 테스트 중 문제은행에 추가한 카드를 되돌린다.
+  for (let index = questions.length - 1; index >= 0; index -= 1) if (addedIds.has(questions[index].id)) questions.splice(index, 1);
+  addedIds.clear();
   dom.window.close();
   vi.unstubAllGlobals();
 });
@@ -66,6 +69,14 @@ const questions = [
   ...question, questionMarkdown: question.heading, answerMarkdown: "정의",
   questionType: "정의형", filePath: "문제은행.md", coreKeywords: [], subKeywords: [], followUpIds: [],
 }));
+
+const addedIds = new Set();
+/** 문제은행 파일에서 `afterId` 카드 바로 뒤에 새 카드를 추가한 것처럼 색인에 넣는다. */
+function addQuestion(id, heading, afterId) {
+  const at = questions.findIndex(question => question.id === afterId) + 1;
+  questions.splice(at, 0, { ...questions[0], id, heading, questionMarkdown: heading });
+  addedIds.add(id);
+}
 
 function device(files) {
   const local = new Map();
@@ -310,4 +321,66 @@ it("암기 칸이 없으면 예전처럼 바로 나간다", async () => {
   exit();
   expect(findButton("저장 후 나가기")).toBeUndefined();
   expect(view.getState()).toMatchObject({ route: "dashboard" });
+});
+
+it("과목 전체 암기를 저장한 뒤 생긴 카드는 저장된 곳부터 이어 볼 때 순서에 맞춰 끼워 넣는다", async () => {
+  const { root, slot, findButton, findStarting, saveAndExit, settle } = await setup();
+  view.startReview(["delta", "dune", "fjord"], "browse");
+  findButton("다음 문제 →").click();
+  saveAndExit();
+  await settle();
+  expect(slot("지리학")).toMatchObject({ wholeSubject: "지리학", queueIndex: 1 });
+  addQuestion("glacier", "빙하", "dune");
+  const card = () => [...root.querySelectorAll(".mia-subject-card")].find(element => element.textContent.includes("지리학"));
+  await vi.waitFor(() => expect(card()?.querySelector(".mia-memorization-chip")).not.toBeNull());
+  [...card().querySelectorAll("button")].find(button => button.textContent === "암기").click();
+  expect(document.body.textContent).not.toContain("다른 묶음");
+  expect(document.body.textContent).toContain("새로 생긴 카드 1장");
+  findStarting("저장된 곳부터 암기 (2/3)").click();
+  await vi.waitFor(() => expect(view.getState()).toMatchObject({ route: "study", queue: ["delta", "dune", "glacier", "fjord"], queueIndex: 1 }));
+  await settle();
+  expect(slot("지리학")).toMatchObject({ queue: ["delta", "dune", "glacier", "fjord"], seed: ["delta", "dune", "fjord", "glacier"], queueIndex: 1, wholeSubject: "지리학" });
+});
+
+it("이미 지나간 자리에 생긴 카드는 지금 카드 바로 다음에 보여 준다", async () => {
+  const { memorizationResumes, findButton, settle } = await setup();
+  await memorizationResumes.store("지리학").saveResume({
+    queue: ["delta", "dune", "fjord"], seed: ["delta", "dune", "fjord"], skipped: [], queueIndex: 2, answerVisible: true,
+    sessionMode: "browse", updatedAt: "2026-12-15T00:00:00.000Z", wholeSubject: "지리학",
+  });
+  addQuestion("estuary", "하구", "delta");
+  await view.resumeMemorization("지리학");
+  expect(view.getState()).toMatchObject({ route: "study", queue: ["delta", "dune", "fjord", "estuary"], queueIndex: 2 });
+  findButton("다음 문제 →").click();
+  expect(view.getState()).toMatchObject({ queueIndex: 3 });
+  await settle();
+});
+
+it("암기 세션을 연 채로 카드를 추가하면 열린 세션에도 바로 반영한다", async () => {
+  const { slot, findButton, settle } = await setup();
+  view.startReview(["delta", "dune", "fjord"], "browse");
+  addQuestion("glacier", "빙하", "dune");
+  view.applyNewSubjectCards();
+  expect(view.getState()).toMatchObject({ queue: ["delta", "dune", "glacier", "fjord"], queueIndex: 0 });
+  findButton("다음 문제 →").click();
+  findButton("다음 문제 →").click();
+  expect(view.contentEl.textContent).toContain("빙하");
+  await settle();
+  expect(slot("지리학")).toMatchObject({ queue: ["delta", "dune", "glacier", "fjord"], queueIndex: 2 });
+});
+
+it("일부만 골라 시작한 암기와 과목 표시가 없는 옛 저장에는 새 카드를 넣지 않는다", async () => {
+  const { memorizationResumes, slot, settle } = await setup();
+  view.startReview(["delta", "fjord"], "browse");
+  addQuestion("glacier", "빙하", "dune");
+  view.applyNewSubjectCards();
+  expect(view.getState()).toMatchObject({ queue: ["delta", "fjord"] });
+  await settle();
+  expect(slot("지리학")).not.toHaveProperty("wholeSubject");
+  await memorizationResumes.store("지리학").saveResume({
+    queue: ["delta", "dune", "fjord"], seed: ["delta", "dune", "fjord"], skipped: [], queueIndex: 0, answerVisible: true,
+    sessionMode: "browse", updatedAt: new Date(Date.now() + 60_000).toISOString(),
+  });
+  await view.resumeMemorization("지리학");
+  expect(view.getState()).toMatchObject({ queue: ["delta", "dune", "fjord"], queueIndex: 0 });
 });

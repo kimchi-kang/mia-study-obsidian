@@ -70,7 +70,12 @@ it("preserves production CJS study, resume, merge and load/save bytes against 1.
   for (let i = 0; i < 100; i++) await Promise.resolve();
   // 1.4.26 이후 의도적으로 바꾼 동작: 암기 위치는 시험 이어하기(ui-state.json)와 따로 과목별 암기 칸에 저장한다.
   // 기록된 1.4.26 픽스처는 그대로 두고, 같은 형식의 그 과목 칸에서 저장 바이트와 이어 보기 결과를 확인한다.
-  const resumeBytes = files.get(`.obsidian/plugins/mia-study/memorization-resume-${memorizationSlotId("가상과목")}.json`);
+  const savedResumeBytes = files.get(`.obsidian/plugins/mia-study/memorization-resume-${memorizationSlotId("가상과목")}.json`);
+  // 1.4.26 이후 의도적으로 추가한 항목: 과목 전체로 시작한 암기의 과목 이름(새 카드 끼워 넣기용).
+  // 기록된 1.4.26 픽스처는 그대로 두고, 추가분은 따로 확인한 뒤 빼고 비교한다.
+  const ADDED_RESUME_FIELD = /,\n\s*"wholeSubject": "가상과목"/;
+  expect(savedResumeBytes).toMatch(ADDED_RESUME_FIELD);
+  const resumeBytes = savedResumeBytes.replace(ADDED_RESUME_FIELD, "");
   await view.resumeMemorization("가상과목");
   const resumed = view.getState();
   // Incoming external review must merge with the current durable tombstone.

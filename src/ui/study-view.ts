@@ -12,6 +12,7 @@ import { planLearningQueue } from "../core/learning-queue";
 import { KeywordReference, QuestionRecord, QuestionReviewState } from "../core/models";
 import { MiaRoute, MiaSessionMode, ReviewCheckpoint, parseMiaNavigationState } from "../core/navigation";
 import { orderByQuestionNumber, type ReviewFilter } from "../core/question-query";
+import { insertNewMemorizationCards } from "../core/memorization-insert";
 import { buildReviewQueue, planSelectedReview, recommendQuestions, type ReviewQueueExclusion, type ReviewQueueOptions } from "../core/recommendation-engine";
 import { errorMessage, reportUiFailure } from "./error-message";
 import { bindKeyboardViewport, KeyboardViewportBinding } from "./mobile-keyboard";
@@ -85,6 +86,8 @@ export class MiaStudyView extends ItemView {
    * 암기 전용 칸이 없거나 시험 세션이면 undefined.
    */
   private memorizationBefore: StudyResume | null | undefined = undefined;
+  /** 지금 암기 세션이 한 과목의 문제 전체로 시작했으면 그 과목 이름. 그 과목에 새로 생긴 카드를 세션에 끼워 넣는다. */
+  private wholeSubject: string | null = null;
 
   private get queue(): string[] { return this.session.queue; }
   private set queue(value: string[]) { this.session.queue = value; }
@@ -162,8 +165,12 @@ export class MiaStudyView extends ItemView {
         || queue.length !== this.queue.length || queue.some((id, index) => id !== this.queue[index])) return;
       const saved = store.resume;
       this.memorizationBefore = saved;
-      if (this.resumeBase === null && saved?.sessionMode === "browse" && saved.queueIndex === this.queueIndex
-        && saved.queue.length === queue.length && saved.queue.every((id, index) => id === queue[index])) this.resumeBase = store.resumeUpdatedAt;
+      const sameQueue = saved?.sessionMode === "browse" && saved.queue.length === queue.length && saved.queue.every((id, index) => id === queue[index]);
+      if (this.resumeBase === null && sameQueue && saved.queueIndex === this.queueIndex) this.resumeBase = store.resumeUpdatedAt;
+      if (sameQueue) {
+        this.wholeSubject = saved.wholeSubject ?? null;
+        if (this.applyNewSubjectCards()) reportUiFailure(Promise.resolve().then(() => this.render()));
+      }
     }, (error: unknown) => new Notice(`저장된 암기 위치 불러오기 실패: ${errorMessage(error)}`));
   }
 
@@ -269,7 +276,7 @@ export class MiaStudyView extends ItemView {
     this.ratingTapGuard = bindRatingTapGuard(this.contentEl);
     this.keyboardViewport = bindKeyboardViewport(this.contentEl);
     this.unsubscribers = [
-      this.plugin.index.subscribe(() => { this.renderAfterDataChange(); this.loadNewMemorizationSlots(); }),
+      this.plugin.index.subscribe(() => { this.applyNewSubjectCards(); this.renderAfterDataChange(); this.loadNewMemorizationSlots(); }),
       // 첫 색인 중에는 화면 전체를 다시 그리지 않고 진행 문구만 바꾼다.
       this.plugin.index.subscribeProgress(() => {
         if (this.loadingEl?.isConnected) this.loadingEl.setText(loadingText(this.plugin.index.loadProgress));
@@ -380,6 +387,10 @@ export class MiaStudyView extends ItemView {
       if (listed.length === this.queue.length) this.queue = orderByQuestionNumber(listed).map((question) => question.id);
     }
     this.sessionSeed = [...this.queue];
+    // 한 과목의 문제를 빠짐없이 골라 암기하면 과목 전체 세션으로 기억한다(표시한 문제만 등 일부만 고른 세션은 제외).
+    const subjectKey = mode === "browse" && requestedIds ? memorizationSlotKey([...requestedIds], this.subjectOf) : null;
+    this.wholeSubject = subjectKey !== null && requestedIds && questions.some(question => question.subject === subjectKey)
+      && questions.every(question => question.subject !== subjectKey || requestedIds.has(question.id)) ? subjectKey : null;
     if (this.route !== "study") this.sessionOrigin = this.route;
     this.queueIndex = 0;
     this.sessionMode = mode;
@@ -451,8 +462,10 @@ export class MiaStudyView extends ItemView {
       this.resumeBase = saved && !recoveredRatingId && saved.sessionMode === next.sessionMode && saved.queueIndex === next.queueIndex
         && saved.queue.length === next.queue.length && saved.queue.every((id, index) => id === next.queue[index])
         ? savedStore.resumeUpdatedAt : null;
+      this.wholeSubject = null;
       if (saved?.sessionMode === next.sessionMode && saved.queue.length === next.queue.length
         && saved.queue.every((id, index) => id === next.queue[index])) {
+        if (next.sessionMode === "browse") this.wholeSubject = saved.wholeSubject ?? null;
         if (next.sessionMode === "recall") {
           positionsRestored = this.restoreSessionSummary(saved);
           // 이어하기와 같이 작업 공간 복원도 집중 시험이면 첫 바퀴 동안 단기 재출제를 미룬다.
@@ -706,6 +719,7 @@ export class MiaStudyView extends ItemView {
       answerVisible: this.answerVisible, sessionMode: this.sessionMode, updatedAt,
       scrollTop: reading.scrollTop, pageScrollTop: reading.pageScrollTop, conceptsOpen: reading.conceptsOpen,
       ...(this.focusedReview ? { focusedReview: true } : {}),
+      ...(this.sessionMode === "browse" && this.wholeSubject ? { wholeSubject: this.wholeSubject } : {}),
       ...(!this.readOnlyBrowse ? { sessionSummary: { startedAt: this.sessionStartedAt, grades: [...this.sessionGrades].map(([id, grade]) => ({ id, grade })) } } : {}),
       ...this.reviewCheckpoint(),
     };
@@ -714,6 +728,29 @@ export class MiaStudyView extends ItemView {
     // 저장소가 이 저장을 받아들였을 때만 기준을 옮긴다.
     if (store.resumeRevision !== revisionBefore) this.resumeBase = store.resumeUpdatedAt;
     void saving.catch((error: unknown) => new Notice(`이어하기 위치 저장 실패: ${errorMessage(error)}`));
+  }
+
+  /**
+   * 과목 전체 암기 세션에 그 과목에서 새로 생긴 카드를 끼워 넣는다. 넣었으면 true.
+   * 기준 순서는 「순서대로」 암기와 같은 Q번호 순이고, 지나간 자리에 생긴 카드는 지금 카드 바로 다음에 둔다.
+   */
+  private insertNewSubjectCards(): boolean {
+    const subject = this.wholeSubject;
+    if (!subject || this.sessionMode !== "browse" || this.blockedSelection || !this.plugin.index.isReady) return false;
+    const ordered = orderByQuestionNumber(this.plugin.index.registered.filter(question => question.subject === subject)).map(question => question.id);
+    const result = insertNewMemorizationCards(this.queue, this.queueIndex, this.sessionSeed, ordered);
+    if (!result) return false;
+    this.queue = result.queue;
+    this.sessionSeed = result.seed;
+    return true;
+  }
+
+  /** 암기 세션을 연 채로 문제은행에 카드가 추가되면 열린 세션에도 바로 반영하고 위치를 저장한다. */
+  private applyNewSubjectCards(): boolean {
+    if (this.closed || this.route !== "study" || this.isMutatingReview || !this.insertNewSubjectCards()) return false;
+    this.saveStudyPosition(undefined, undefined, true);
+    this.app.workspace.requestSaveLayout();
+    return true;
   }
 
   /** 그 과목(null이면 여러 과목) 칸에 저장된 암기 위치부터 이어 본다. 암기 칸이 없으면 일반 이어하기와 같다. */
@@ -735,9 +772,15 @@ export class MiaStudyView extends ItemView {
     if (!saved) { this.startReview(questionIds, mode); return; }
     const results = new Set(ids);
     const savedIds = new Set(saved.seed.length ? saved.seed : saved.queue);
-    const sameSet = savedIds.size === results.size && [...savedIds].every(id => results.has(id));
+    // 과목 전체 암기는 그 뒤 카드가 추가·삭제되기만 했으면 같은 묶음으로 본다(새 카드는 이어할 때 끼워 넣는다).
+    const wholeSubject = key !== null && saved.wholeSubject === key;
+    const exists = (id: string) => Boolean(this.plugin.index.questionById(id));
+    const sameSet = wholeSubject ? [...savedIds].every(id => results.has(id) || !exists(id))
+      : savedIds.size === results.size && [...savedIds].every(id => results.has(id));
+    const added = wholeSubject && sameSet ? ids.filter(id => !savedIds.has(id)).length : 0;
     const position = Math.min(saved.queueIndex + 1, saved.queue.length);
     const lines = [`${key ?? "여러 과목"} 저장된 암기: ${position} / ${saved.queue.length} · ${new Date(saved.updatedAt).toLocaleString("ko-KR")} 저장`];
+    if (added) lines.push(`저장한 뒤 새로 생긴 카드 ${added}장은 저장된 곳부터 암기할 때 순서에 맞춰 끼워 넣습니다.`);
     if (!sameSet) lines.push("저장된 암기는 지금 고른 문제와 다른 묶음입니다. 처음부터 암기하면 저장된 위치는 이번 암기로 바뀝니다.");
     this.plugin.modalOpenGuard.open(dialogKey("memorization-start"), () => new MemorizationChoiceModal(this.app, "암기 시작", lines, [
       { text: "처음부터 암기", cta: !sameSet, run: () => this.startReview(questionIds, mode) },
@@ -784,6 +827,9 @@ export class MiaStudyView extends ItemView {
       if (advanced) this.restoreCommittedSessionGrade(queue[originalIndex], originalIndex);
       this.queue = queue; this.queueIndex = index; this.sessionSeed = saved.seed.filter(exists);
       this.sessionMode = saved.sessionMode;
+      this.wholeSubject = saved.sessionMode === "browse" ? saved.wholeSubject ?? null : null;
+      // 과목 전체 암기를 저장한 뒤 그 과목에 새로 생긴 카드를 순서에 맞춰 끼워 넣는다.
+      const insertedNew = this.insertNewSubjectCards();
       // Cards rated on another device since this session started must not come back.
       const currentBefore = queue[index];
       const pruned = this.pruneExternallyRated(true);
@@ -796,7 +842,7 @@ export class MiaStudyView extends ItemView {
       // 업데이트 전 일반 이어하기 칸에 남은 암기 세션은 암기 전용 칸으로 옮기고 일반 칸을 비운다.
       const migrate = store !== this.resumeStore;
       this.rememberMemorizationBefore(this.sessionMode);
-      if (advanced || pruned || migrate) this.saveStudyPosition();
+      if (advanced || pruned || migrate || insertedNew) this.saveStudyPosition();
       if (migrate) void store.saveResume(null).catch((error: unknown) => new Notice(`이어하기 위치 저장 실패: ${errorMessage(error)}`));
       this.navigate("study");
     } catch (error) { new Notice(`이어하기 실패: ${errorMessage(error)}`); }

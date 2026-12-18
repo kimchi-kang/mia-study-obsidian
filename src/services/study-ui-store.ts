@@ -81,6 +81,8 @@ export interface StudyResume {
   conceptsOpen?: boolean;
   /** 빌드업·위험 문제처럼 고른 순서를 지키는 집중 시험이면 true. 첫 바퀴 동안 단기 재출제를 미룬다. */
   focusedReview?: boolean;
+  /** 이 과목의 문제 전체로 시작한 암기 세션이면 그 과목 이름. 이어할 때 그 뒤 새로 생긴 카드를 끼워 넣는다. */
+  wholeSubject?: string;
   reviewCheckpoint?: ReviewCheckpoint;
   sessionSummary?: StudySessionSummary;
 }
@@ -122,6 +124,7 @@ export function parseStudyResume(value: unknown): StudyResume | null {
     ...(typeof raw.pageScrollTop === "number" && Number.isFinite(raw.pageScrollTop) && raw.pageScrollTop >= 0 ? { pageScrollTop: raw.pageScrollTop } : {}),
     ...(typeof raw.conceptsOpen === "boolean" ? { conceptsOpen: raw.conceptsOpen } : {}),
     ...(raw.focusedReview === true && raw.sessionMode === "recall" ? { focusedReview: true } : {}),
+    ...(typeof raw.wholeSubject === "string" && raw.wholeSubject.length > 0 && raw.sessionMode === "browse" ? { wholeSubject: raw.wholeSubject } : {}),
   };
 }
 
