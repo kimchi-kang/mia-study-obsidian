@@ -454,6 +454,7 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
     else reportUiFailure(ctx.plugin.openQuestionDetail(question));
   };
   let filteredIds: string[] = [];
+  let listRendered = false;
   const renderList = (motion?: ListMotion) => {
     // Results own their Markdown resources; replacing a page must release the old ones.
     if (listComponent) listOwner.removeChild(listComponent);
@@ -512,7 +513,9 @@ export function renderQuestionsPage(ctx: StudyPageContext, scroller: HTMLElement
     });
     renderChips();
     // 검색 입력 등 모션 없는 다시 그리기는 이전 페이지·필터 모션을 이어받지 않게 멈춘다.
-    if (!motion) for (const animation of list.getAnimations?.() ?? []) animation.cancel();
+    // 처음 그릴 때는 방금 만든 목록이라 멈출 모션이 없다. getAnimations는 스타일 계산을 강제하므로 부르지 않는다.
+    if (!motion && listRendered) for (const animation of list.getAnimations?.() ?? []) animation.cancel();
+    listRendered = true;
     if (motion) slideInList(list, motion);
   };
   // 칩은 renderList() 안에서 다시 그리므로 여기서는 상태만 바꾼다.

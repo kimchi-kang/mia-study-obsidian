@@ -144,24 +144,21 @@ export function fadeInElement(element: HTMLElement): void {
 
 export function staggerRouteItems(root: HTMLElement): void {
   if (reducedMotion(root.ownerDocument?.defaultView ?? null)) return;
-  const items = root.querySelectorAll(".mia-stats > *, .mia-subject-grid > *, .mia-list > .mia-row, .mia-keyword-grid > *");
+  const items = Array.from(root.querySelectorAll(".mia-stats > *, .mia-subject-grid > *, .mia-list > .mia-row, .mia-keyword-grid > *"));
   const view = root.ownerDocument?.defaultView ?? null;
   const height = view?.innerHeight ?? 0;
-  let index = 0, extra = 0;
-  for (const item of items) {
-    if (index < 8) {
-      reveal(item, "translateY(10px)", 260, index * 18);
-      index += 1;
-      continue;
-    }
-    // 9번째부터는 지연 없이 두면 위의 5~8번째보다 먼저 보여 순서가 뒤집힌다.
-    // 지금 화면에 보이는 것만 8번째와 같은 지연(126ms)으로 함께 나타나게 하고, 화면 밖은 건드리지 않는다.
+  // 9번째부터는 지연 없이 두면 위의 5~8번째보다 먼저 보여 순서가 뒤집힌다.
+  // 지금 화면에 보이는 것만 8번째와 같은 지연(126ms)으로 함께 나타나게 하고, 화면 밖은 건드리지 않는다.
+  // 위치를 모두 읽은 뒤에 애니메이션을 붙인다. 붙이는 사이사이 위치를 읽으면 읽을 때마다 스타일 계산을 다시 한다.
+  const visible: Element[] = [];
+  for (const item of items.slice(8)) {
     const rect = item.getBoundingClientRect();
     if (rect.bottom <= 0 || rect.top >= height) continue;
-    reveal(item, "translateY(10px)", 260, 7 * 18);
-    extra += 1;
-    if (extra === 16) break;
+    visible.push(item);
+    if (visible.length === 16) break;
   }
+  items.slice(0, 8).forEach((item, index) => reveal(item, "translateY(10px)", 260, index * 18));
+  for (const item of visible) reveal(item, "translateY(10px)", 260, 7 * 18);
 }
 
 export function slideInList(list: HTMLElement, motion: ListMotion): void {
@@ -209,8 +206,17 @@ export class NavGlideScheduler {
   private from: NavTabRect | null = null;
   private fromIndex: number | undefined;
 
-  capture(root: HTMLElement): void {
+  /**
+   * tabMayMove가 false(같은 탭을 다시 그림)이면 선택 표시가 움직이지 않으므로, 미끄러지는 중일 때만 위치를 잰다.
+   * 위치를 재면 지우기 직전 화면의 배치 계산이 강제되어, 막 그린 화면을 다시 그릴 때 배치를 한 번 더 하게 된다.
+   */
+  capture(root: HTMLElement, tabMayMove = true): void {
     if (this.frame !== null) return;
+    if (!tabMayMove && !root.querySelector(".mia-nav > .mia-nav-glide")) {
+      this.from = null;
+      this.fromIndex = undefined;
+      return;
+    }
     this.from = snapshotActiveTab(root);
     this.fromIndex = activeTabIndex(root);
   }

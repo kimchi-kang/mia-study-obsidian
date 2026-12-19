@@ -1108,7 +1108,7 @@ export class MiaStudyView extends ItemView {
     // On the study route only a redraw of the same card keeps panels; another card starts with its own defaults.
     const keepDetails = this.route === "study" ? this.renderedPosition === this.readingKey() : sameRoute;
     const openDetails = keepDetails ? readDetailsState(root) : null;
-    this.navGlide.capture(root);
+    this.navGlide.capture(root, !sameRoute);
     this.answerEnter = this.answerRevealPending;
     this.answerRevealPending = false;
     const fromTab = activeTabIndex(root);
@@ -1116,7 +1116,11 @@ export class MiaStudyView extends ItemView {
     root.setAttr("aria-busy", String(this.isMutatingReview));
     if (this.isMutatingReview) this.renderReviewSaveStatus();
     const position = `${this.route}:${this.queueIndex}:${this.queue[this.queueIndex] ?? ""}`;
-    if (position !== this.renderedPosition) root.scrollTop = 0;
+    // 다른 화면에서 들어오면 맨 위에서 시작한다. 그때만 긴 목록을 나눠 그려도 스크롤 위치가 튀지 않고,
+    // 되살릴 펼침 상태도 없다(같은 화면을 다시 그릴 때는 열어 둔 패널을 되살리도록 한 번에 그린다).
+    const scrollReset = position !== this.renderedPosition;
+    const freshRoute = scrollReset && !sameRoute;
+    if (scrollReset) root.scrollTop = 0;
     this.renderedPosition = position;
     root.removeClass("mia-route-dashboard", "mia-route-progress", "mia-route-questions", "mia-route-keywords", "mia-route-study");
     root.addClass("mia-view");
@@ -1136,7 +1140,7 @@ export class MiaStudyView extends ItemView {
       this.renderedOverview = overviewSignature(this.route, snapshot);
     }
     const renderOpenCandidates = this.route === "questions" ? this.renderQuestionsRoute(root) : undefined;
-    if (this.route === "keywords") renderKeywords(this.pages, root);
+    if (this.route === "keywords") renderKeywords(this.pages, root, { progressive: freshRoute });
     if (this.route === "study") {
       this.renderStudy(root);
       const current = this.plugin.index.questionById(this.queue[this.queueIndex] ?? "");
