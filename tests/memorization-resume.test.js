@@ -384,3 +384,110 @@ it("일부만 골라 시작한 암기와 과목 표시가 없는 옛 저장에�
   await view.resumeMemorization("지리학");
   expect(view.getState()).toMatchObject({ queue: ["delta", "dune", "fjord"], queueIndex: 0 });
 });
+
+/** 다른 기기가 같은 칸에 암기 위치를 저장한 것처럼 공유 파일을 바꾼다. 이 기기의 마지막 저장보다 1ms 늦은 시각을 쓴다. */
+async function otherDeviceSaves(files, slotPath, subject, change) {
+  const other = new StudyUiStore(device(files), slotPath(memorizationSlotId(subject)));
+  await other.load();
+  const saved = other.resume;
+  const updatedAt = new Date(Date.parse(saved.updatedAt) + 1).toISOString();
+  await other.saveResume({ ...change(saved), updatedAt });
+  // 이 기기의 다음 저장 시각이 다른 기기의 저장보다 늦도록 기다린다.
+  await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(Date.parse(updatedAt)));
+}
+
+it("다른 기기가 같은 암기를 더 넘겼으면 앱으로 돌아올 때 그 위치로 옮기고, 저장 후 나가기가 덮어쓰지 않는다", async () => {
+  const { files, slot, slotPath, saveAndExit, settle } = await setup();
+  view.startReview(["delta", "dune", "fjord"], "browse");
+  await settle();
+  await otherDeviceSaves(files, slotPath, "지리학", saved => ({ ...saved, queueIndex: 2 }));
+  await view.refreshAfterReturn(false);
+  await vi.waitFor(() => expect(view.getState()).toMatchObject({ route: "study", sessionMode: "browse", queue: ["delta", "dune", "fjord"], queueIndex: 2 }));
+  expect(notices.some(notice => notice.includes("3/3"))).toBe(true);
+  saveAndExit();
+  await settle();
+  expect(slot("지리학")).toMatchObject({ queue: ["delta", "dune", "fjord"], queueIndex: 2 });
+});
+
+it("다른 기기가 넘긴 위치로 옮긴 뒤 그냥 나가기는 그 위치를 남긴다", async () => {
+  const { files, slot, slotPath, findButton, exit, settle } = await setup();
+  view.startReview(["delta", "dune", "fjord"], "browse");
+  await settle();
+  await otherDeviceSaves(files, slotPath, "지리학", saved => ({ ...saved, queueIndex: 1 }));
+  await view.refreshAfterReturn(false);
+  await vi.waitFor(() => expect(view.getState()).toMatchObject({ route: "study", queueIndex: 1 }));
+  findButton("다음 문제 →").click();
+  exit();
+  findButton("그냥 나가기").click();
+  await settle();
+  expect(slot("지리학")).toMatchObject({ queue: ["delta", "dune", "fjord"], queueIndex: 1 });
+});
+
+it("다른 기기가 같은 과목에서 다른 암기를 시작했으면 열린 화면은 제 위치를 지킨다", async () => {
+  const { files, slotPath, findButton, settle } = await setup();
+  view.startReview(["delta", "dune", "fjord"], "browse");
+  findButton("다음 문제 →").click();
+  await settle();
+  // 휴대폰에서 일부만 골라 새로 시작한 암기(과목 전체 암기가 아니다).
+  await otherDeviceSaves(files, slotPath, "지리학", ({ wholeSubject, ...saved }) => ({ ...saved, queue: ["fjord", "delta"], seed: ["fjord", "delta"], queueIndex: 0 }));
+  await view.refreshAfterReturn(false);
+  expect(view.getState()).toMatchObject({ route: "study", queue: ["delta", "dune", "fjord"], queueIndex: 1 });
+  expect(notices).toEqual([]);
+});
+
+it("앱을 다시 켜 작업 공간이 옛 위치를 복원해도 그 과목 칸의 같은 암기가 더 넘어가 있으면 그 위치로 연다", async () => {
+  const { plugin, memorizationResumes, slot, saveAndExit, settle } = await setup();
+  await memorizationResumes.store("지리학").saveResume({
+    queue: ["delta", "dune", "fjord"], seed: ["delta", "dune", "fjord"], skipped: [], queueIndex: 2, answerVisible: true,
+    sessionMode: "browse", updatedAt: "2026-12-15T00:00:00.000Z",
+  });
+  const ready = plugin.index;
+  plugin.index = { ...ready, isReady: false, registered: [], questionById: () => undefined };
+  await view.setState({ route: "study", sessionMode: "browse", queue: ["delta", "dune", "fjord"], queueIndex: 0, answerVisible: true }, {});
+  plugin.index = ready;
+  view.render();
+  view.loadNewMemorizationSlots();
+  await vi.waitFor(() => expect(view.getState()).toMatchObject({ route: "study", queueIndex: 2 }));
+  saveAndExit();
+  await settle();
+  expect(slot("지리학")).toMatchObject({ queueIndex: 2 });
+});
+
+it("작업 공간 복원 뒤 처음 읽은 과목 칸에 같은 암기가 더 넘어가 있으면 그 위치로 옮긴다", async () => {
+  const { files, slotPath, slot, saveAndExit, settle } = await setup();
+  const other = new StudyUiStore(device(files), slotPath(memorizationSlotId("지리학")));
+  await other.saveResume({
+    queue: ["delta", "dune", "fjord"], seed: ["delta", "dune", "fjord"], skipped: [], queueIndex: 2, answerVisible: true,
+    sessionMode: "browse", updatedAt: "2026-12-15T00:00:00.000Z",
+  });
+  await view.setState({ route: "study", sessionMode: "browse", queue: ["delta", "dune", "fjord"], queueIndex: 0, answerVisible: true }, {});
+  view.loadNewMemorizationSlots();
+  await vi.waitFor(() => expect(view.getState()).toMatchObject({ route: "study", queueIndex: 2 }));
+  saveAndExit();
+  await settle();
+  expect(slot("지리학")).toMatchObject({ queueIndex: 2 });
+});
+
+it("다른 과목 노트를 아직 읽지 못했으면 여러 과목 암기를 한 과목 칸으로 옮기지 않는다", async () => {
+  const { plugin, memorizationResumes, slot } = await setup();
+  await memorizationResumes.store(null).saveResume({
+    queue: ["delta", "median"], seed: ["delta", "median"], skipped: [], queueIndex: 1, answerVisible: true,
+    sessionMode: "browse", updatedAt: "2026-12-15T00:00:00.000Z",
+  });
+  // 통계 노트를 아직 iCloud에서 내려받는 중이라 색인이 median을 모른다.
+  const known = questions.filter(question => question.subject !== "통계");
+  plugin.index = { ...plugin.index, registered: known, questionById: id => known.find(question => question.id === id) };
+  await view.loadMemorizationSlots();
+  expect(slot(null)).toMatchObject({ queue: ["delta", "median"], queueIndex: 1 });
+  expect(slot("지리학")).toBeNull();
+});
+
+it("과목 전체 암기는 다른 기기에서 새 카드가 끼어 묶음이 달라져도 더 넘긴 위치로 따라간다", async () => {
+  const { files, slotPath, settle } = await setup();
+  view.startReview(["delta", "dune", "fjord"], "browse");
+  await settle();
+  addQuestion("glacier", "빙하", "dune");
+  await otherDeviceSaves(files, slotPath, "지리학", saved => ({ ...saved, queue: ["delta", "dune", "glacier", "fjord"], seed: [...saved.seed, "glacier"], queueIndex: 2 }));
+  await view.refreshAfterReturn(false);
+  await vi.waitFor(() => expect(view.getState()).toMatchObject({ route: "study", queue: ["delta", "dune", "glacier", "fjord"], queueIndex: 2 }));
+});

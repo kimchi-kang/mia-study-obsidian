@@ -165,6 +165,8 @@ export class MiaStudyView extends ItemView {
         || queue.length !== this.queue.length || queue.some((id, index) => id !== this.queue[index])) return;
       const saved = store.resume;
       this.memorizationBefore = saved;
+      // 작업 공간이 옛 위치를 복원했고 그 칸에 같은 암기의 더 나중 위치가 있으면 그 위치로 옮긴다.
+      if (this.savedMemorizationAhead() === store) { reportUiFailure(this.followSavedMemorization(store)); return; }
       const sameQueue = saved?.sessionMode === "browse" && saved.queue.length === queue.length && saved.queue.every((id, index) => id === queue[index]);
       if (this.resumeBase === null && sameQueue && saved.queueIndex === this.queueIndex) this.resumeBase = store.resumeUpdatedAt;
       if (sameQueue) {
@@ -181,9 +183,48 @@ export class MiaStudyView extends ItemView {
     if (!slots || !this.plugin.index.isReady) return;
     const subjects = new Set(this.plugin.index.registered.map(question => question.subject));
     void slots.loadNew(subjects).then(changed => {
+      if (!changed || this.closed) return;
       // 화면 그리기 오류를 불러오기 실패로 잘못 알리지 않게 따로 처리한다.
-      if (changed && !this.closed && this.route === "dashboard") reportUiFailure(Promise.resolve().then(() => this.render()));
+      if (this.route === "dashboard") { reportUiFailure(Promise.resolve().then(() => this.render())); return; }
+      // 작업 공간 복원 뒤 처음 읽은 칸에 열린 암기의 더 나중 위치가 있으면 그 위치로 옮긴다.
+      const ahead = this.savedMemorizationAhead();
+      if (ahead) reportUiFailure(this.followSavedMemorization(ahead));
     }, (error: unknown) => new Notice(`저장된 암기 위치 불러오기 실패: ${errorMessage(error)}`));
+  }
+
+  /**
+   * 열린 암기 세션과 같은 암기가 그 칸에 다른 위치로 더 나중에 저장돼 있으면 그 칸을 돌려준다.
+   * 다른 기기에서 더 넘겼거나, 앱을 다시 켤 때 작업 공간이 옛 위치를 복원한 경우다. 오래 열어 둔 화면이
+   * 다음 카드로 넘기거나 나갈 때 그 위치를 덮어쓰지 않게 먼저 따라간다.
+   * 이 화면이 저장하거나 불러온 뒤 그 칸이 바뀌지 않았거나, 다른 묶음의 암기이거나, 위치가 같으면 null.
+   */
+  private savedMemorizationAhead(): StudyUiStore | null {
+    if (!this.plugin.memorizationResumes || this.closed || this.route !== "study" || this.sessionMode !== "browse"
+      || this.blockedSelection || this.isMutatingReview || this.queueIndex >= this.queue.length || !this.plugin.index.isReady) return null;
+    const store = this.resumeStore;
+    const saved = store.resume;
+    if (saved?.sessionMode !== "browse") return null;
+    // 이 화면이 마지막으로 저장하거나 불러온 시각 뒤에 바뀐 저장만 따라간다(모르면 칸을 믿는다).
+    if (this.resumeBase !== null && !(Date.parse(store.resumeUpdatedAt) > Date.parse(this.resumeBase))) return null;
+    const mine = new Set(this.sessionSeed.length ? this.sessionSeed : this.queue);
+    const theirs = new Set(saved.seed.length ? saved.seed : saved.queue);
+    const sameSession = (this.wholeSubject !== null && saved.wholeSubject === this.wholeSubject)
+      || (mine.size === theirs.size && [...mine].every(id => theirs.has(id)));
+    if (!sameSession) return null;
+    // 지워진 카드는 빼고, 지금 카드 앞에 남은 카드 수와 지금 카드로 위치를 비교한다.
+    // 이 기기에 남은 카드가 하나도 없는 저장은 따라가지 않는다(이어 보기가 그 칸을 비우지 않게).
+    const exists = (id: string) => Boolean(this.plugin.index.questionById(id));
+    if (!saved.queue.some(exists)) return null;
+    const position = (queue: readonly string[], index: number) =>
+      `${queue.slice(0, index).filter(exists).length}:${queue.slice(index).find(exists) ?? ""}`;
+    return position(saved.queue, saved.queueIndex) === position(this.queue, this.queueIndex) ? null : store;
+  }
+
+  /** 그 칸에 저장된 같은 암기의 더 나중 위치로 옮기고 알린다. */
+  private async followSavedMemorization(store: StudyUiStore): Promise<void> {
+    await this.resumeStudy(store);
+    if (this.closed || this.route !== "study" || this.sessionMode !== "browse" || this.resumeBase !== store.resumeUpdatedAt) return;
+    new Notice(`가장 최근에 저장된 암기 위치(${Math.min(this.queueIndex + 1, this.queue.length)}/${this.queue.length})로 옮겼습니다.`);
   }
 
   /** 색인된 과목들의 암기 칸을 다시 읽고, 1.12.7의 단일 칸에 남은 한 과목 암기는 그 과목 칸으로 옮긴다. */
@@ -194,7 +235,10 @@ export class MiaStudyView extends ItemView {
     await slots.load(subjects);
     const mixed = slots.resume(null);
     if (!mixed || !this.plugin.index.isReady) return;
-    const key = memorizationSlotKey(mixed.seed.length ? mixed.seed : mixed.queue, this.subjectOf);
+    const ids = mixed.seed.length ? mixed.seed : mixed.queue;
+    // 색인이 모르는 카드가 있으면(iCloud에서 아직 내려받는 중인 노트 등) 실제로는 여러 과목 암기일 수 있으니 옮기지 않는다.
+    if (ids.some(id => this.subjectOf(id) === undefined)) return;
+    const key = memorizationSlotKey(ids, this.subjectOf);
     if (key === null) return;
     const target = slots.store(key);
     if (target.resume) return;
@@ -623,6 +667,9 @@ export class MiaStudyView extends ItemView {
       await this.loadMemorizationSlots();
       await this.plugin.reloadMemorizationMarks?.();
       if (this.closed || this.isMutatingReview || (interval && this.isOverview)) return;
+      // 다른 기기가 같은 암기를 더 넘겼으면 그 위치로 옮긴다. 오래 열어 둔 화면이 넘기기·나가기로 최신 위치를 덮어쓰지 않게 한다.
+      const ahead = this.savedMemorizationAhead();
+      if (ahead) { await this.followSavedMemorization(ahead); return; }
       // A focus event can occur between pointerdown and click. Replacing unchanged
       // controls here drops that first tap; visibility changes still refresh timers.
       const pruned = this.route === "study" && !this.isMutatingReview && this.pruneExternallyRated(false);
