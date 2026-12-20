@@ -33,7 +33,7 @@ export async function writeExportFile(directory: string, filename: string, data:
   const { writeFile }: typeof import("node:fs/promises") = require("node:fs/promises");
   const { join, basename }: typeof import("node:path") = require("node:path");
   const extension = filename.slice(filename.lastIndexOf("."));
-  if (basename(filename) !== filename || (extension !== ".docx" && extension !== ".pdf")) throw new Error("잘못된 출력 파일 이름입니다.");
+  if (basename(filename) !== filename || (extension !== ".docx" && extension !== ".pdf" && extension !== ".zip")) throw new Error("잘못된 출력 파일 이름입니다.");
   const stem = filename.slice(0, -extension.length);
   for (let suffix = 1; ; suffix++) {
     const path = join(directory, `${stem}${suffix === 1 ? "" : ` ${suffix}`}${extension}`);

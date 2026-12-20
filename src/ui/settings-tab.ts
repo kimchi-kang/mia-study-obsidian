@@ -93,6 +93,14 @@ export class MiaSettingTab extends PluginSettingTab {
     if (this.miaPlugin.portableSyncIncomplete) containerEl.createEl("p", { text: PORTABLE_SYNC_INCOMPLETE_WARNING, cls: "mia-warning", attr: { role: "alert" } });
     containerEl.createEl("p", { text: "글자 크기·암기 모드 순서 같은 보기 설정은 학습 화면의 ‘보기 설정’에서 바꿉니다.", cls: "setting-item-description" });
 
+    containerEl.createEl("h3", { text: "문제은행 공유" });
+    new Setting(containerEl).setName("공유본 만들기").setDesc("고른 과목의 문제은행·키워드·이미지를 ZIP 하나로 묶습니다. 복습 기록은 넣지 않습니다.").addButton((button) => {
+      button.setButtonText("공유본 만들기").onClick(() => this.miaPlugin.openShareExport());
+    });
+    new Setting(containerEl).setName("공유본 가져오기").setDesc("받은 공유본 ZIP을 고르면 문제가 원래 경로 그대로 들어가고 폴더 설정이 맞춰집니다. 이미 있는 파일은 덮어쓰지 않습니다.").addButton((button) => {
+      button.setButtonText("공유본 가져오기").onClick(() => this.miaPlugin.openShareImport());
+    });
+
     containerEl.createEl("h3", { text: "플러그인 정보" });
     new Setting(containerEl).setName("업데이트 확인").setDesc(`현재 버전 ${this.miaPlugin.manifest.version}. BRAT으로 새 버전을 확인하고 설치합니다. BRAT이 없으면 설치 안내의 수동 업데이트를 따르세요.`).addButton((button) => {
       button.setButtonText("업데이트 확인").onClick(() => { requestPluginUpdate(this.app); });

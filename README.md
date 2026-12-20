@@ -10,7 +10,7 @@
 ![Platforms](https://img.shields.io/badge/desktop%20%C2%B7%20mobile-supported-2f9e5b)
 [![License](https://img.shields.io/github/license/kimchi-kang/mia-study-obsidian?color=555)](LICENSE)
 
-[**소개 페이지**](https://kimchi-kang.github.io/mia-study-obsidian/) · [**1.12.13 다운로드**](https://github.com/kimchi-kang/mia-study-obsidian/releases/download/1.12.13/mia-study-1.12.13.zip) · [변경 내역](docs/releases/1.12.13.md) · [현재 상태](STATUS.md)
+[**소개 페이지**](https://kimchi-kang.github.io/mia-study-obsidian/) · [**1.12.14 다운로드**](https://github.com/kimchi-kang/mia-study-obsidian/releases/download/1.12.14/mia-study-1.12.14.zip) · [변경 내역](docs/releases/1.12.14.md) · [현재 상태](STATUS.md)
 
 <img src="docs/assets/screens/desktop-dashboard.jpg" alt="Major Study 1.6.0 오늘 화면. 복습 7·새 문제 4, 시험(일반복습)모드 시작, 시차 문제 이어하기, 취약 문제 5개와 과목별 학습 카드" width="860">
 
@@ -26,7 +26,7 @@ Obsidian 안에서 과목·질문·키워드를 폼으로 관리하면서 FSRS-6
 
 화면 사진은 1.6.2(검정 바탕 어두운 소프트 뉴모피즘)로, 실제 플러그인 화면 코드에 수학 기초·세계 지리·요리 과학의 가상 문제 14개를 표시해 찍었습니다. 실제 학습 내용은 포함하지 않았으며 Obsidian 창 테두리는 생략했습니다. 모바일 화면은 390px 폭으로 렌더링했습니다.
 
-[1.12.13 정식 릴리스](https://github.com/kimchi-kang/mia-study-obsidian/releases/tag/1.12.13) · [다운로드·설치 안내](https://kimchi-kang.github.io/mia-study-obsidian/) · [현재 상태](STATUS.md) · [1.12.13 변경 내역](docs/releases/1.12.13.md) · [이전 버전 이력](docs/releases/HISTORY.md)
+[1.12.14 정식 릴리스](https://github.com/kimchi-kang/mia-study-obsidian/releases/tag/1.12.14) · [다운로드·설치 안내](https://kimchi-kang.github.io/mia-study-obsidian/) · [현재 상태](STATUS.md) · [1.12.14 변경 내역](docs/releases/1.12.14.md) · [이전 버전 이력](docs/releases/HISTORY.md)
 
 > [!TIP]
 > **GPT·Claude에게 물어보거나 문제를 만들게 할 때**
@@ -60,7 +60,7 @@ Major Study를 설치하거나 사용하면 아래 내용에 동의한 것으로
 
 ### 3. 테스트는 거쳤지만 오류가 없다는 뜻이 아니다
 
-- 버전마다 자동 검사(1.12.13 기준 약 2,900개), 타입 검사, 화면 크기 측정을 한다. 그러나 자동 검사는 미리 생각한 상황만 확인한다.
+- 버전마다 자동 검사(1.12.14 기준 약 2,900개), 타입 검사, 화면 크기 측정을 한다. 그러나 자동 검사는 미리 생각한 상황만 확인한다.
 - 실제 iPad·휴대폰, 모든 Obsidian 버전·테마·다른 플러그인과의 조합, 모든 동기화 서비스 조합은 확인하지 않았다.
 
 ### 4. 생길 수 있는 문제의 예
@@ -196,6 +196,12 @@ PC에서는 보관함 밖의 다운로드 폴더에 저장하므로 보관함 �
 채팅 GPT·Claude에는 [MIA-AGENT.md 원문 링크](https://raw.githubusercontent.com/kimchi-kang/mia-study-obsidian/main/MIA-AGENT.md)를 주거나 파일을 첨부한다. 문제 순서가 중요하면 “원본 번호를 Q번호로 붙여줘”라고 덧붙인다(`문제` 탭의 `과목·Q번호순` 정렬과 「순서대로」 암기가 이 번호를 따른다).
 
 파일 접근이 없는 GPT는 변환한 파일을 제공하므로 직접 보관함에 넣어야 한다. 기존 문제은행을 덮어쓰지 말고 새 파일 이름으로 저장한다. 기존 내용을 수정하려면 해당 파일도 제공해야 한다. 파일을 편집할 수 있는 에이전트는 허용된 보관함에 직접 반영할 수 있다. 외부 편집 후에는 명령 팔레트의 `Major Study: 과목 노트 다시 동기화`를 실행한다. 개인 자료는 본인의 보관함에만 저장하며 이 공개 저장소에 업로드하지 않는다.
+
+## 문제은행을 다른 사람과 공유하기
+
+설정 → Major Study → `문제은행 공유`(또는 명령 팔레트 `문제은행 공유본 만들기`)에서 보낼 과목을 고르면, 문제은행·문제가 쓰는 키워드 노트·이미지를 ZIP 하나로 묶는다. 데스크톱은 다운로드 폴더, 모바일은 보관함의 `MIA 출력` 폴더에 저장한다. 복습 기록·암기 표시·설정은 넣지 않으며, 고르지 않은 과목을 가리키는 키워드 노트의 `## 연결` 줄은 뺀다.
+
+받는 사람은 같은 자리의 `공유본 가져오기`에서 ZIP을 고른다. 미리보기로 넣을 파일·문제 수와 바뀔 설정을 보여 준 뒤, 키워드·이어보기 링크가 끊기지 않게 원래 경로 그대로 넣고 문제 폴더·키워드 폴더 설정과 과목 노트를 맞춘다. 이미 있는 파일과 같은 문제 ID가 있는 문제은행은 덮어쓰지 않고 건너뛴다. 이미 다른 키워드 폴더를 쓰고 있으면 바꿀지 묻는다.
 
 ## PC·폰 동기화: Obsidian Sync 구독 없이 사용하기
 

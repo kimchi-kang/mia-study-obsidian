@@ -314,6 +314,8 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-export-options select { width: 100%; min-width: 0; min-height: 44px; }
 .mia-export-subjects { display: flex; flex-direction: column; gap: 10px; margin-block: 16px; }
 .mia-export-subjects button { min-height: 44px; height: auto; padding: 12px 16px; text-align: start; white-space: normal; overflow-wrap: anywhere; }
+.mia-share-subject { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 4px; overflow-wrap: anywhere; cursor: pointer; }
+.mia-share-subject input { flex: none; }
 .mia-stat:not(button) { align-items: center; text-align: center; }
 .mia-followup-option { height: auto; }
 .mia-followup-option > input[type="checkbox"] {

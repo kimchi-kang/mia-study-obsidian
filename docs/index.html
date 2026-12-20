@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Major Study · Obsidian 전공 공부 플러그인</title>
-<meta name="description" content="Obsidian 안에서 전공 질문을 모으고, 키워드로 연결하고, FSRS-6로 복습하는 플러그인. 정식 1.12.13 다운로드와 설치 안내.">
+<meta name="description" content="Obsidian 안에서 전공 질문을 모으고, 키워드로 연결하고, FSRS-6로 복습하는 플러그인. 정식 1.12.14 다운로드와 설치 안내.">
 <meta property="og:title" content="Major Study · Obsidian 전공 공부 플러그인">
-<meta property="og:description" content="질문·키워드·FSRS-6 복습을 Obsidian 안에서. 정식 1.12.13.">
+<meta property="og:description" content="질문·키워드·FSRS-6 복습을 Obsidian 안에서. 정식 1.12.14.">
 <meta property="og:image" content="https://kimchi-kang.github.io/mia-study-obsidian/assets/screens/desktop-dashboard.jpg">
 <meta property="og:type" content="website">
 <link rel="alternate" type="text/plain" href="llms.txt" title="AI용 안내 (llms.txt)">
@@ -416,7 +416,7 @@ footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-cont
   <div class="wrap">
     <div class="hero-grid">
       <div>
-        <span class="ver">정식 1.12.13</span>
+        <span class="ver">정식 1.12.14</span>
         <h1>질문을 모으고,<br><em>잊기 전에</em><br>다시 꺼낸다.</h1>
         <p class="lead">Obsidian 안에서 과목·질문·키워드를 폼으로 관리하고, FSRS-6로 복습 시점을 잡아 주는 공부 플러그인. Markdown을 직접 쓰지 않아도 되고, 문제마다 노트를 만들지도 않습니다. 플러그인 화면은 완전 검정 바탕 위에 그림자로 솟고 파인 둥근 카드를 쓰는 어두운 소프트 뉴모피즘입니다.</p>
         <div class="cta">
@@ -773,11 +773,11 @@ footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-cont
         <h3>ZIP 직접 설치</h3>
         <ol>
           <li>보관함을 백업하고 Obsidian을 닫습니다.</li>
-          <li><a href="https://github.com/kimchi-kang/mia-study-obsidian/releases/download/1.12.13/mia-study-1.12.13.zip">ZIP</a>의 <code>main.js</code> <code>styles.css</code> <code>manifest.json</code> 세 파일을 아래 폴더에 복사합니다.<code class="blk">.obsidian/<wbr>plugins/<wbr>mia-study/</code></li>
+          <li><a href="https://github.com/kimchi-kang/mia-study-obsidian/releases/download/1.12.14/mia-study-1.12.14.zip">ZIP</a>의 <code>main.js</code> <code>styles.css</code> <code>manifest.json</code> 세 파일을 아래 폴더에 복사합니다.<code class="blk">.obsidian/<wbr>plugins/<wbr>mia-study/</code></li>
           <li><code>data.json</code>, <code>ui-state.json</code>은 그대로 둡니다. 학습 기록이 여기 있습니다.</li>
           <li>Obsidian을 다시 엽니다.</li>
         </ol>
-        <p class="links"><a href="https://github.com/kimchi-kang/mia-study-obsidian/releases/download/1.12.13/SHA256SUMS">SHA256SUMS</a> · <a href="https://github.com/kimchi-kang/mia-study-obsidian/blob/main/INSTALL.md">INSTALL.md</a></p>
+        <p class="links"><a href="https://github.com/kimchi-kang/mia-study-obsidian/releases/download/1.12.14/SHA256SUMS">SHA256SUMS</a> · <a href="https://github.com/kimchi-kang/mia-study-obsidian/blob/main/INSTALL.md">INSTALL.md</a></p>
       </div>
     </div>
   </div>
@@ -788,13 +788,14 @@ footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-cont
     <div class="sh"><span class="shape" aria-hidden="true"></span><h2>최신 업데이트</h2><span class="num">08</span></div>
     <div class="upd">
       <div class="l">
-        <div class="big">1.12.13</div>
-        <p>2026년 12월 19일</p>
-        <p><a href="https://github.com/kimchi-kang/mia-study-obsidian/releases/tag/1.12.13">릴리스 노트 →</a></p>
+        <div class="big">1.12.14</div>
+        <p>2026년 12월 20일</p>
+        <p><a href="https://github.com/kimchi-kang/mia-study-obsidian/releases/tag/1.12.14">릴리스 노트 →</a></p>
       </div>
       <div class="r">
-        <h3>과목별 암기 위치 저장</h3>
+        <h3>문제은행 공유본</h3>
         <ul>
+          <li>1.12.14: 고른 과목의 문제은행·키워드·이미지를 ZIP 하나로 묶는 공유본 만들기, 받은 ZIP을 골라 원래 경로 그대로 넣고 폴더 설정을 맞추는 공유본 가져오기. 복습 기록은 넣지 않음.</li>
           <li>1.12.13: 키워드가 많을 때 키워드 탭이 처음 보이는 카드부터 그려 더 빨리 뜸(휴대폰 수준 256→120ms). 탭을 오갈 때 화면 배치를 미리 계산하던 낭비를 줄임.</li>
           <li>1.12.12: 두 기기를 오가며 암기할 때 오래 열어 둔 화면이 다른 기기에서 더 넘긴 위치를 덮어쓰지 않고 그 위치로 옮겨 감.</li>
           <li>1.12.11: 과목 전체 암기 중 추가한 카드를 진행 중인 세션에도 순서에 맞춰 넣음. 지나간 자리에 생긴 카드는 바로 다음에 보여 줌.</li>

@@ -3,6 +3,8 @@ import type { ExportImage } from "./core/subject-export";
 import { StartupDiagnostics } from "./services/startup-diagnostics";
 import type { ExportReceipt } from "./services/export-file";
 import { SubjectExportModal } from "./ui/subject-export-modal";
+import { ShareExportModal, ShareImportModal } from "./ui/share-pack-modal";
+import { applySharePack, exportSharePack, readSharePack, shareSubjects, type PreparedShareImport } from "./services/share-pack";
 import { isWeakForExport, parseSubjectExportOptions, type SubjectExportFormat } from "./core/export-priority";
 import { FsrsService, StudyGrade } from "./core/fsrs-service";
 import { StudyUiStore } from "./services/study-ui-store";
@@ -192,6 +194,8 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     } });
     this.addCommand({ id: "toggle-night-mode", name: "적색 야간 모드 전환", callback: () => { this.updateNightMode({ nightMode: !this.studyUi.night.nightMode }); } });
     this.addCommand({ id: "export-subject-word", name: "과목 질문 답변 Word·PDF로 출력", callback: () => this.openSubjectExport() });
+    this.addCommand({ id: "export-share-pack", name: "문제은행 공유본 만들기", callback: () => this.openShareExport() });
+    this.addCommand({ id: "import-share-pack", name: "문제은행 공유본 가져오기", callback: () => this.openShareImport() });
     this.addCommand({ id: "add-managed-subject", name: "GUI로 과목 추가", callback: () => this.openSubjectEditor() });
     this.addCommand({ id: "add-managed-question", name: "GUI로 질문 추가", callback: () => openEditorWithNotice("질문 추가", () => this.openManagedQuestionEditor()) });
     this.addCommand({ id: "add-managed-keyword", name: "GUI로 키워드 추가", callback: () => this.openKeywordEditor() });
@@ -482,6 +486,28 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
       const subjects = [...counts.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
       return new SubjectExportModal(this.app, subjects, (subject, options, format) => this.exportSubject(subject, options, format), this.studyUi,
         Platform.isDesktopApp ? "다운로드 폴더" : "보관함의 MIA 출력 폴더", Platform.isDesktopApp ? ["docx", "pdf"] : ["docx"]);
+    });
+  }
+
+  /** 고른 과목을 공유본 ZIP으로 묶는다. 복습 기록은 넣지 않는다. */
+  openShareExport(): void {
+    this.modalOpenGuard.open(dialogKey("share-export"), () => new ShareExportModal(this.app, shareSubjects(this),
+      (subjects) => exportSharePack(this, subjects), Platform.isDesktopApp ? "다운로드 폴더" : "보관함의 MIA 출력 폴더"));
+  }
+
+  /** 받은 공유본 ZIP을 원래 경로 그대로 넣고 폴더 설정과 과목 노트를 맞춘다. */
+  openShareImport(): void {
+    this.modalOpenGuard.open(dialogKey("share-import"), () => {
+      let prepared: PreparedShareImport | null = null;
+      return new ShareImportModal(this.app, {
+        read: async (data) => { prepared = await readSharePack(this, data); return prepared.plan; },
+        apply: async (options) => {
+          if (!prepared) throw new Error("공유본을 먼저 골라 주세요.");
+          const result = await applySharePack(this, prepared, options, (patch) => this.updateSettings(patch));
+          await this.syncAllSubjectNotes(false);
+          return result;
+        },
+      });
     });
   }
 
