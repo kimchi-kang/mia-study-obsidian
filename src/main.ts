@@ -33,9 +33,9 @@ import { PORTABLE_MARKS_PATH, PORTABLE_MEMORIZATION_RESUME_PATH, PORTABLE_RESUME
 import { QuestionIndex } from "./services/question-index";
 import { QuestionMetadataModal } from "./ui/metadata-modal";
 import { MiaSettingTab } from "./ui/settings-tab";
+import { syncPhoneChrome } from "./ui/phone-chrome";
 import { MIA_VIEW_TYPE, MiaStudyView } from "./ui/study-view";
 
-const PHONE_NAVBAR_HIDDEN = "mia-phone-navbar-hidden";
 import { NightModeController } from "./ui/night-mode";
 import type { NightPreference } from "./services/study-ui-store";
 import { KeywordMeaningModal } from "./ui/keyword-modal";
@@ -283,6 +283,7 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
   /**
    * 휴대폰 본문에서 Major Study가 앞에 있는 동안 Obsidian 하단 막대를 숨긴다(styles.css 8절).
    * 막대의 ≡ 메뉴는 오늘 화면 머리줄 버튼으로 대신한다.
+   * 앱은 화면을 누를 때마다 숨김을 풀고 사이드바를 여닫을 때도 바꾸므로, 두 요소의 클래스가 바뀔 때마다 다시 맞춘다.
    */
   private watchPhoneNavbar(): void {
     const workspace = this.app.workspace;
@@ -293,7 +294,12 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     this.registerEvent(workspace.on("active-leaf-change", sync));
     this.registerEvent(workspace.on("layout-change", sync));
     workspace.onLayoutReady(sync);
-    this.register(() => document.body.classList.remove(PHONE_NAVBAR_HIDDEN));
+    const observer = new MutationObserver(sync);
+    for (const element of [document.body, workspace.containerEl]) observer.observe(element, { attributes: true, attributeFilter: ["class"] });
+    this.register(() => {
+      observer.disconnect();
+      syncPhoneChrome(document.body, false, false);
+    });
   }
 
   syncPhoneNavbar(): void {
@@ -301,7 +307,8 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     if (this.unloadRequested || !Platform.isPhone || typeof document === "undefined") return;
     const workspace = this.app.workspace;
     const leaf = typeof workspace.getMostRecentLeaf === "function" ? workspace.getMostRecentLeaf(workspace.rootSplit) : null;
-    document.body.classList.toggle(PHONE_NAVBAR_HIDDEN, leaf?.view?.getViewType() === MIA_VIEW_TYPE);
+    const sidebarOpen = [workspace.leftSplit, workspace.rightSplit].some((split) => split?.collapsed === false);
+    syncPhoneChrome(document.body, leaf?.view?.getViewType() === MIA_VIEW_TYPE, sidebarOpen);
   }
 
   onunload(): void {

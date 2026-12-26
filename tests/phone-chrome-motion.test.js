@@ -308,6 +308,95 @@ describe("휴대폰 하단 막대 숨김", () => {
   });
 });
 
+describe("앱이 화면 위에 따로 그린 휴대폰 버튼 숨김", () => {
+  const settle = () => new Promise(resolve => { setTimeout(resolve, 0); });
+  /** Obsidian 1.16 휴대폰처럼 body에 네이티브 버튼 표시가 있고, 사이드바는 둘 다 닫힌 작업 공간 */
+  const start = ({ native = true, viewType = "mia-study-view" } = {}) => {
+    dom = new JSDOM(`<body class="${native ? "is-phone has-native-chrome" : "is-phone"}"><div class="workspace"></div></body>`);
+    const { window } = dom, { body } = window.document;
+    vi.stubGlobal("document", window.document);
+    vi.stubGlobal("MutationObserver", window.MutationObserver);
+    const cleanups = [];
+    const workspace = {
+      rootSplit: {}, containerEl: body.firstElementChild, leftSplit: { collapsed: true }, rightSplit: { collapsed: true },
+      on: () => ({}), onLayoutReady: callback => callback(), getMostRecentLeaf: () => ({ view: { getViewType: () => self.viewType } }),
+    };
+    const self = Object.assign(Object.create(MiaStudyPlugin.prototype), {
+      viewType, unloadRequested: false, app: { workspace }, registerEvent() {}, register: cleanup => cleanups.push(cleanup),
+    });
+    self.watchPhoneNavbar();
+    const hidden = () => body.classList.contains("is-hidden-nav");
+    /** 앱의 WorkspaceMobileDrawer처럼 상태를 먼저 바꾸고 작업 공간 클래스를 바꾼다. */
+    const sidebar = (side, open) => {
+      workspace[`${side}Split`].collapsed = !open;
+      workspace.containerEl.classList.toggle(`is-${side}-open`, open);
+      if (open) body.classList.remove("is-hidden-nav");
+    };
+    return { body, self, hidden, sidebar, unload: () => { self.unloadRequested = true; cleanups.forEach(cleanup => cleanup()); } };
+  };
+
+  it("Major Study가 앞에 있으면 숨기고, 화면을 눌러 앱이 되돌려도 곧바로 다시 숨긴다", async () => {
+    const { body, hidden } = start();
+    expect(hidden()).toBe(true);
+    for (let tap = 0; tap < 3; tap += 1) {
+      body.classList.remove("is-hidden-nav");
+      await settle();
+      expect(hidden()).toBe(true);
+    }
+  });
+
+  it("바뀔 것이 없으면 클래스를 다시 쓰지 않아 관찰이 끝없이 돌지 않는다", async () => {
+    const { body } = start();
+    await settle();
+    let changes = 0;
+    const observer = new dom.window.MutationObserver(records => { changes += records.length; });
+    observer.observe(body, { attributes: true, attributeFilter: ["class"] });
+    body.classList.add("theme-dark");
+    await settle();
+    await settle();
+    expect(changes).toBe(1);
+    observer.disconnect();
+  });
+
+  it.each(["left", "right"])("%s 사이드바를 열면 닫기 버튼이 보이게 두고, 닫으면 다시 숨긴다", async side => {
+    const { hidden, sidebar } = start();
+    sidebar(side, true);
+    await settle();
+    expect(hidden()).toBe(false);
+    sidebar(side, false);
+    await settle();
+    expect(hidden()).toBe(true);
+  });
+
+  it("다른 노트에서는 되돌리고, 앱이 자동 전체 화면으로 스스로 숨긴 것은 건드리지 않는다", async () => {
+    const { body, self, hidden } = start();
+    self.viewType = "markdown";
+    self.syncPhoneNavbar();
+    expect(hidden()).toBe(false);
+    body.classList.add("is-hidden-nav");
+    self.syncPhoneNavbar();
+    await settle();
+    expect(hidden()).toBe(true);
+  });
+
+  it("따로 그린 버튼이 없는 앱에서는 아무것도 붙이지 않고, 설정을 끄면 되돌린다", async () => {
+    expect(start({ native: false }).hidden()).toBe(false);
+    dom.window.close();
+    const { body, hidden } = start();
+    body.classList.remove("has-native-chrome");
+    await settle();
+    expect(hidden()).toBe(false);
+  });
+
+  it("플러그인을 끄면 붙인 클래스를 모두 지우고 더는 지켜보지 않는다", async () => {
+    const { body, unload } = start();
+    unload();
+    body.classList.add("theme-dark");
+    await settle();
+    expect([...body.classList]).toEqual(["is-phone", "has-native-chrome", "theme-dark"]);
+  });
+});
+
 describe("휴대폰 막대·모션 CSS 계약", () => {
   const rules = [];
   css.walkRules(rule => rules.push(rule));
