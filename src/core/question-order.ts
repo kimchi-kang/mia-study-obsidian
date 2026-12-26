@@ -1,8 +1,8 @@
 import { fencedCodeLines } from "./markdown-structure";
 import type { QuestionRecord } from "./models";
-import { splitAnswerLabel, splitQuestionLabel, visibleAnswer, visibleQuestion } from "./question-label";
+import { labeledNumber, splitAnswerLabel, splitQuestionLabel, visibleAnswer, visibleQuestion } from "./question-label";
 import { parseQuestionFile } from "./question-parser";
-import { questionNumber } from "./question-query";
+import { compareQuestionNumbers, questionNumber } from "./question-query";
 
 export const ORDER_CHANGED_ERROR = "그 사이 문제은행의 문제나 번호가 바뀌었습니다. 창을 닫고 다시 열어 주세요.";
 
@@ -18,13 +18,6 @@ interface NumberChange {
   depth: number;
   value: number;
 }
-
-const compareNumbers = (left: readonly number[], right: readonly number[]): number => {
-  for (let index = 0; index < Math.min(left.length, right.length); index += 1) {
-    if (left[index] !== right[index]) return left[index]! - right[index]!;
-  }
-  return left.length - right.length;
-};
 
 /**
  * 같은 파일에서 `target`과 자리를 바꿀 수 있는 묶음을 지금 순서대로 돌려준다.
@@ -46,7 +39,7 @@ export function questionOrderUnits(records: readonly QuestionRecord[], target: Q
     groups.set(own[depth]!, group);
   });
   const units = [...groups].sort(([left], [right]) => left - right)
-    .map(([, group]) => ({ records: group.sort((left, right) => compareNumbers(left.number, right.number)).map(({ record }) => record) }));
+    .map(([, group]) => ({ records: group.sort((left, right) => compareQuestionNumbers(left.number, right.number)).map(({ record }) => record) }));
   return { units, index: units.findIndex((unit) => unit.records.includes(target)) };
 }
 
@@ -91,7 +84,7 @@ function renumber(text: string, head: RegExp, change: NumberChange): string {
   const written = /^\d+(?:[-.]\d+)*/u.exec(text.slice(start))?.[0];
   if (written === undefined) return text;
   const parts = written.split(/([-.])/u);
-  if (compareNumbers(parts.filter((_, index) => index % 2 === 0).map(Number), change.from) !== 0) return text;
+  if (compareQuestionNumbers(parts.filter((_, index) => index % 2 === 0).map(Number), change.from) !== 0) return text;
   parts[change.depth * 2] = String(change.value);
   return text.slice(0, start) + parts.join("") + text.slice(start + written.length);
 }
@@ -105,8 +98,7 @@ function renumberLines(lines: string[], record: QuestionRecord, change: NumberCh
   let prompt = questionStartLine + 1;
   while (prompt < questionEndLine && !lines[prompt]!.replace(/^>\s?/u, "").trim()) prompt += 1;
   if (prompt < questionEndLine && lines[prompt]!.startsWith(">")) edit(prompt, QUESTION_HEAD);
-  const label = (splitQuestionLabel(record.questionMarkdown) ?? splitQuestionLabel(record.heading))?.number;
-  if (answerHeadingLine === null || !splitAnswerLabel(record.answerMarkdown, label)) return;
+  if (answerHeadingLine === null || !splitAnswerLabel(record.answerMarkdown, labeledNumber(record))) return;
   let answer = answerHeadingLine + 1;
   while (answer < answerEndLine && !lines[answer]!.trim()) answer += 1;
   if (answer < answerEndLine) edit(answer, ANSWER_HEAD);

@@ -396,7 +396,7 @@ function speakableMarkdown(markdown: string): string {
     // 문제 번호는 읽지 않는다. 수식 변환 전에 지워야 수식이 풀린 글자를 번호로 오인하지 않는다.
     .replace(LEADING_QUESTION_NUMBER, "$1")
     // 블록 수식($$…$$)은 길어서 "수식"으로 줄이고, 인라인 수식은 짧으면 읽는다.
-    .replace(/\$\$[\s\S]*?\$\$|\$([^$\r\n]+)\$/g, (whole, inline?: string) => ` ${inline === undefined ? "수식" : speakableMath(inline)} `)
+    .replace(/\$\$[\s\S]*?\$\$|\$([^$\r\n]+)\$/g, (_whole, inline?: string) => ` ${inline === undefined ? "수식" : speakableMath(inline)} `)
     .replace(/!\[\[[^\]\r\n]+\]\]|!\[[^\]\r\n]*\]\((?:[^()\r\n]|\([^()\r\n]*\))*\)/g, "")
     .replace(/\[\[([^\]|\r\n]+)(?:\|([^\]\r\n]*))?\]\]/g, (_link, target: string, label?: string) =>
       label ?? target.split("#", 1)[0]!.replace(/\.md$/i, "").split("/").pop()!)

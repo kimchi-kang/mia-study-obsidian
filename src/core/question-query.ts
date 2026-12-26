@@ -181,7 +181,7 @@ export function compareQuestionHeadings(left: Pick<QuestionRecord, "heading">, r
 }
 
 /** 번호 있는 문제가 먼저, 번호는 자리별 숫자 크기로, 같은 앞자리면 짧은 쪽(Q1 < Q1-2)이 먼저. */
-function compareQuestionNumbers(left: number[] | null, right: number[] | null): number {
+export function compareQuestionNumbers(left: readonly number[] | null, right: readonly number[] | null): number {
   if (!left || !right) return left ? -1 : right ? 1 : 0;
   for (let index = 0; index < Math.min(left.length, right.length); index += 1) {
     const difference = left[index]! - right[index]!;

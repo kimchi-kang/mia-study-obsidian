@@ -45,5 +45,3 @@ export function removeKeywordReferences(
 ): KeywordReference[] {
   return references.filter((reference) => !keywordReferenceMatches(reference, targets));
 }
-
-export const KeywordReferenceInternals = { normalizeTarget };

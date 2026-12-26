@@ -60,9 +60,13 @@ export function visibleQuestion(question: Pick<LabeledQuestion, "questionMarkdow
   return splitQuestionLabel(markdown)?.body ?? markdown;
 }
 
+/** 질문에 적힌 번호. 질문 글에 없으면 제목에서 찾는다. 정답의 A번호와 견줄 때 쓴다. */
+export function labeledNumber(question: Pick<LabeledQuestion, "heading" | "questionMarkdown">): string | undefined {
+  return (splitQuestionLabel(question.questionMarkdown) ?? splitQuestionLabel(question.heading))?.number;
+}
+
 /** 화면용 정답: 질문과 같은 번호의 A표기와 출처 줄을 뺀다. */
 export function visibleAnswer(question: LabeledQuestion): string {
   const markdown = withoutSourceAttribution(question.answerMarkdown);
-  const number = (splitQuestionLabel(question.questionMarkdown) ?? splitQuestionLabel(question.heading))?.number;
-  return splitAnswerLabel(markdown, number)?.body ?? markdown;
+  return splitAnswerLabel(markdown, labeledNumber(question))?.body ?? markdown;
 }

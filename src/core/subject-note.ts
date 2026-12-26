@@ -39,5 +39,3 @@ export function renderSubjectNote(subject: string, questions: readonly SummaryQu
     "",
   ].join("\n");
 }
-
-export const SubjectNoteInternals = { oneLine };

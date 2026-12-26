@@ -272,5 +272,3 @@ export function replaceCurrentManagedQuestion(
 export function validateSubjectName(value: string): string {
   return validateNoteName(value, "과목");
 }
-
-export const ManagedQuestionInternals = { cleanHeading, followUpLinksIn, timestampsIn, quoteCallout };

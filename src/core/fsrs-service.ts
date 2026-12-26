@@ -286,5 +286,3 @@ export class FsrsService {
     };
   }
 }
-
-export const FsrsSerialization = { serializeCard, deserializeCard, serializeLog };
