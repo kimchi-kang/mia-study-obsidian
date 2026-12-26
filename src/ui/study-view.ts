@@ -2,7 +2,7 @@ import { isLeech, LEECH_LAPSES } from "../core/study-automation";
 import { StudyAutoAdvance, studyTimerBlocked } from "./study-auto-advance";
 import { formatInterval, summarizeStudySession } from "./study-session-calculations";
 import { AnswerClock, MAX_ANSWER_SECONDS } from "../core/answer-time";
-import { withoutSourceAttribution } from "../core/source-attribution";
+import { visibleAnswer, visibleQuestion } from "../core/question-label";
 import { StudyManagementModal } from "./study-management-modal";
 import { Component, ItemView, MarkdownRenderer, Menu, Notice, Platform, setIcon, ViewStateResult, WorkspaceLeaf } from "obsidian";
 import { Rating } from "ts-fsrs";
@@ -1377,7 +1377,7 @@ export class MiaStudyView extends ItemView {
       await this.plugin.openManagedQuestionEditor(current, () => { if (active()) this.returnFromQuestionEditor(); }, () => {
         if (!active()) return;
         const updated = this.plugin.index.questionById(id);
-        if (!this.readOnlyBrowse && updated && updated.answerMarkdown !== current.answerMarkdown && (this.plugin.store.getReview(id) || [...this.sessionAttempts.values()].some(attempt => attempt.id === id))) {
+        if (!this.readOnlyBrowse && updated && visibleAnswer(updated) !== visibleAnswer(current) && (this.plugin.store.getReview(id) || [...this.sessionAttempts.values()].some(attempt => attempt.id === id))) {
           this.changedGradedAnswers.add(id);
           new Notice("정답이 수정되었습니다. 기존 평가는 유지됩니다. 자동 재채점하지 않으므로 답안을 확인한 뒤 필요하면 직접 다시 평가하세요.");
         }
@@ -1538,7 +1538,7 @@ export class MiaStudyView extends ItemView {
       : `이번 학습 평가: ${GRADE_LABELS[sessionGrade]} · 다른 평가를 누르면 기존 기록을 대체합니다.`, cls: "mia-session-rating" });
     if (!headingIsPrompt) {
       const prompt = questionSection.createDiv({ cls: "mia-markdown" });
-      this.readingRenders.push(MarkdownRenderer.render(this.app, withoutSourceAttribution(question.questionMarkdown), prompt, question.filePath, this.renderComponent ?? this));
+      this.readingRenders.push(MarkdownRenderer.render(this.app, visibleQuestion(question), prompt, question.filePath, this.renderComponent ?? this));
     }
     const { recallDraft, foundationLadder } = this.plugin.studyUi.features;
     if (!this.answerVisible) {
@@ -1559,7 +1559,7 @@ export class MiaStudyView extends ItemView {
     if (!this.readOnlyBrowse && recallDraft) this.renderRecallCoverage(answerSection, `${this.queueIndex}:${question.id}`, question);
     answerSection.createDiv({ text: "모범 답안", cls: "mia-card-label" });
     const answer = answerSection.createDiv({ cls: "mia-markdown mia-answer" });
-    this.readingRenders.push(MarkdownRenderer.render(this.app, withoutSourceAttribution(question.answerMarkdown), answer, question.filePath, this.renderComponent ?? this));
+    this.readingRenders.push(MarkdownRenderer.render(this.app, visibleAnswer(question), answer, question.filePath, this.renderComponent ?? this));
     if (!this.readOnlyBrowse) {
       if (foundationLadder) this.renderFoundationLadder(card, question);
       const concepts = card.createEl("details", { cls: "mia-study-concepts" });

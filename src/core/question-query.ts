@@ -168,10 +168,11 @@ export function nextQuestionQueryChange(
 /**
  * 제목 앞에 붙인 문제 번호(Q1, q 12, **Q3.**, [Q4], Q1-2 등)를 숫자 배열로 읽는다.
  * 앞쪽 기호·공백은 건너뛰고, 하위 번호(Q1-2, Q1.2)는 뒤 원소로 둔다. 번호가 없으면 null.
+ * 하위 번호는 붙여 쓴 것만 본다. "Q2. 2월 평균 기온"의 뒤 숫자는 제목이다.
  */
 export function questionNumber(heading: string): number[] | null {
-  const match = /^[^\p{L}\p{N}]*Q\s*(\d+(?:\s*[-.]\s*\d+)*)/iu.exec(heading);
-  return match ? match[1]!.split(/\s*[-.]\s*/).map(Number) : null;
+  const match = /^[^\p{L}\p{N}]*Q\s*(\d+(?:[-.]\d+)*)/iu.exec(heading);
+  return match ? match[1]!.split(/[-.]/).map(Number) : null;
 }
 
 /** 제목 비교: Q번호를 숫자로 먼저 보고(Q2 < Q11), 같으면 글자순. 다른 정렬의 동점을 가를 때 쓴다. */

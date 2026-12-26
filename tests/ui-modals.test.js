@@ -874,3 +874,56 @@ describe("질문 편집 창의 원문 표기", () => {
     expect(ui.save.mock.calls[0][0].answerMarkdown).toBe("고친 본문\n\n---\n원문: [[자료/지리 12|지리 12]] · <1장 개요>");
   });
 });
+
+describe("질문 편집 창의 문제 번호", () => {
+  const numbered = { ...question, heading: "Q12. 위도란?", questionMarkdown: "Q12. 위도란?", answerMarkdown: "A12. 적도에서 잰 각도\n\n---\n원문: [[자료/지리 12|지리 12]] · <1장 개요>" };
+  const open = (existing = numbered) => {
+    const save = vi.fn(async () => {});
+    const modal = new ManagedQuestionModal({}, ["과목"], "키워드", existing, new Map([["키워드", ""]]), save);
+    modal.onOpen();
+    const [questionInput, answer] = modal.contentEl.children.filter(child => child.tag === "textarea");
+    const number = modal.contentEl.children.find(child => child.cls === "mia-editor-number").children[0];
+    const type = (input, value) => input.handlers.get("change")(value);
+    const submit = async () => { await modal.contentEl.find("저장").handlers.get("click")(); return save.mock.calls[0]?.[0]; };
+    return { modal, save, number, questionInput, answer, type, submit };
+  };
+
+  it("질문·정답 칸에는 본문만 보이고, 고치지 않고 저장하면 원래 글을 그대로 보낸다", async () => {
+    const ui = open();
+    expect([ui.number.value, ui.questionInput.value, ui.answer.value]).toEqual(["12", "위도란?", "적도에서 잰 각도"]);
+    expect(await ui.submit()).toMatchObject({ questionMarkdown: numbered.questionMarkdown, answerMarkdown: numbered.answerMarkdown });
+  });
+  it("본문만 고쳐도 번호가 남는다", async () => {
+    const ui = open();
+    ui.type(ui.questionInput, "위도의 뜻은?"); ui.type(ui.answer, "적도 기준 각도");
+    expect(await ui.submit()).toMatchObject({ questionMarkdown: "Q12. 위도의 뜻은?", answerMarkdown: "A12. 적도 기준 각도\n\n---\n원문: [[자료/지리 12|지리 12]] · <1장 개요>" });
+  });
+  it("번호 칸을 고치면 질문과 정답 번호가 함께 바뀌고, 비우면 둘 다 빠진다", async () => {
+    const changed = open(); changed.type(changed.number, "13-1");
+    expect(await changed.submit()).toMatchObject({ questionMarkdown: "Q13-1. 위도란?", answerMarkdown: expect.stringMatching(/^A13-1\. 적도에서/) });
+    const cleared = open(); cleared.type(cleared.number, "");
+    expect(await cleared.submit()).toMatchObject({ questionMarkdown: "위도란?", answerMarkdown: expect.stringMatching(/^적도에서/) });
+  });
+  it("새 질문은 번호 칸의 번호를 붙이고, 본문에 같은 번호를 또 적어도 한 번만 저장한다", async () => {
+    const ui = open(null);
+    ui.type(ui.modal.contentEl.children.filter(child => child.tag === "input")[1], "핵심");
+    ui.type(ui.number, "Q5"); ui.type(ui.questionInput, "Q5. 경도란?"); ui.type(ui.answer, "본초 자오선에서 잰 각도");
+    expect(await ui.submit()).toMatchObject({ questionMarkdown: "Q5. 경도란?", answerMarkdown: "본초 자오선에서 잰 각도" });
+  });
+  it("번호가 아닌 값은 저장하지 않고 안내한다", async () => {
+    const ui = open(); ui.type(ui.number, "열둘");
+    expect(await ui.submit()).toBeUndefined();
+    expect(ui.modal.contentEl.find("문제 번호는 12 또는 12-1처럼 숫자로 입력하세요. 입력 내용은 유지됩니다.")).toBeDefined();
+  });
+  it.each(["preview", "detail"])("%s 화면은 번호를 제목 앞에 한 번만 따로 보여 준다", async surface => {
+    const modal = surface === "preview"
+      ? new QuestionPreviewModal({}, numbered, vi.fn(), vi.fn(), { size: "large" })
+      : new QuestionDetailModal({}, numbered, undefined, [], new Map(), {});
+    await modal.onOpen();
+    const all = element => [element, ...element.children.flatMap(all)];
+    const elements = [...all(modal.titleEl), ...all(modal.contentEl)];
+    expect(elements.filter(element => element.cls === "mia-question-number").map(element => element.text)).toEqual(["Q12 "]);
+    expect(elements.some(element => /[QA]12\./.test(element.text))).toBe(false);
+    expect(elements.some(element => element.text === "적도에서 잰 각도")).toBe(true);
+  });
+});

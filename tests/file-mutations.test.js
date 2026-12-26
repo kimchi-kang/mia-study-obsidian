@@ -15,6 +15,7 @@ import { QuestionIndex } from "../src/services/question-index";
 import { appendManagedQuestion,createSubjectBank } from "../src/core/managed-question";
 import { readKeywordMeaning } from "../src/core/keyword-note";
 import { MAX_FOLLOW_UPS, questionBlockLink } from "../src/core/follow-up";
+import { questionOrderSignature } from "../src/core/question-order";
 import { parseQuestionFile } from "../src/core/question-parser";
 import { renderSubjectNote } from "../src/core/subject-note";
 
@@ -1083,5 +1084,36 @@ describe("question deletion and the pending copy of its review deletion", () => 
     await expect(env.plugin.deleteManagedQuestion(env.plugin.index.questionById("mia-q-one"))).rejects.toThrow();
     expect(env.plugin.store.removeReview).toHaveBeenCalledWith("mia-q-one", expect.objectContaining({ removeArchives: true, discardPendingOnFailure: true }));
     expect(env.contents).toEqual(before);
+  });
+});
+
+describe("과목 안 카드 순서 이동 저장",()=>{
+  const numbered=(number,name,followUpLinks)=>({...input,questionMarkdown:`Q${number}. ${name}`,answerMarkdown:`A${number}. ${name} 답`,...(followUpLinks?{followUpLinks}:{})});
+  async function ordered(){
+    const env=await environment();
+    let bank=createSubjectBank("수학");
+    for(const [index,name] of ["하나","둘","셋"].entries())bank=appendManagedQuestion(bank,numbered(index+1,name),`mia-q-n${index+1}`);
+    env.contents.set(oldPath,bank);
+    env.contents.set(nextPath,appendManagedQuestion(createSubjectBank("물리"),numbered(1,"밖",["[[MIA/수학/문제은행#^mia-q-n3|Q3. 셋]]"]),"mia-q-out"));
+    await env.plugin.index.rebuild();
+    const signature=questionOrderSignature(parseQuestionFile(oldPath,bank).questions);
+    const headings=()=>parseQuestionFile(oldPath,env.contents.get(oldPath)).questions.map(q=>q.heading);
+    return{...env,bank,signature,headings,third:env.plugin.index.questionById("mia-q-n3")};
+  }
+  it("문제은행·다른 과목의 링크 글자·과목 노트를 새 순서로 맞추고 ID는 그대로 둔다",async()=>{
+    const env=await ordered();
+    const message=await env.plugin.questions.reorder(env.third,0,env.signature);
+    expect(message).toContain("번호 3개");
+    expect(env.headings()).toEqual(["Q1. 셋","Q2. 하나","Q3. 둘"]);
+    expect(env.plugin.index.questionById("mia-q-n3").heading).toBe("Q1. 셋");
+    expect(env.contents.get(nextPath)).toContain("#^mia-q-n3|Q1. 셋]]");
+    expect(env.contents.get("MIA/수학/수학 노트.md").indexOf("셋")).toBeLessThan(env.contents.get("MIA/수학/수학 노트.md").indexOf("하나"));
+  });
+  it("링크를 맞추다 실패하면 문제은행도 원래대로 되돌린다",async()=>{
+    const env=await ordered();
+    const process=env.vault.process.getMockImplementation();
+    env.vault.process.mockImplementation(async(file,update)=>{if(file.path===nextPath)throw Error("쓰기 실패");return process(file,update);});
+    await expect(env.plugin.questions.reorder(env.third,0,env.signature)).rejects.toThrow("쓰기 실패");
+    expect(env.contents.get(oldPath)).toBe(env.bank);
   });
 });

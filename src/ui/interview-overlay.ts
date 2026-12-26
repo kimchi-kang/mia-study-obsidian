@@ -6,7 +6,7 @@ import {
   type InterviewQuestion, type InterviewQueueItem,
 } from "../core/interview-queue";
 import type { QuestionRecommendation } from "../core/recommendation-engine";
-import { withoutSourceAttribution } from "../core/source-attribution";
+import { splitQuestionLabel, visibleAnswer, visibleQuestion } from "../core/question-label";
 import type { InterviewRecording } from "./interview-recorder";
 
 // 표준 DOM 세션을 Obsidian 런타임 없이 불러올 수 있게 실제 API는 사용 시점에 가져온다.
@@ -734,8 +734,14 @@ export class InterviewSession {
   /** 질문 제목: 평범한 제목은 글자 그대로, 수식(`$`)이 있으면 기존 문제 화면처럼 Markdown 렌더러로 그린다. */
   private title(text: string, sourcePath: string): HTMLElement {
     if (text.trim() === "$$") return this.element("h2", "", "수식 질문");
-    if (!text.includes("$")) return this.element("h2", "", text);
+    const label = splitQuestionLabel(text);
+    if (!label && !text.includes("$")) return this.element("h2", "", text);
     const heading = this.element("h2", "mia-question-heading");
+    if (label) {
+      text = label.body;
+      heading.append(this.element("span", "mia-question-number", `Q${label.number} `));
+      if (!text.includes("$")) { heading.append(this.element("span", "", text)); return heading; }
+    }
     // 번호·목록 기호로 시작하는 제목이 Markdown 목록으로 바뀌지 않게 막는다 (question-title.ts와 같은 규칙).
     const markdown = text.replace(/^( {0,3})(\d{1,9})([.)])(?=\s)/u, "$1$2\\$3")
       .replace(/^( {0,3})([#>*+-])(?=\s)/u, "$1\\$2");
@@ -789,7 +795,7 @@ export class InterviewSession {
         card.append(this.element("p", "mia-interview-meta", details.join(" · ")));
       }
     }
-    const prompt = withoutSourceAttribution(question.questionMarkdown);
+    const prompt = visibleQuestion(question);
     const hasPrompt = prompt.trim() !== "" && question.questionMarkdown.trim() !== question.heading.trim();
     // 실전에서는 제목(큰 주제)을 빼고 질문 본문만 보여 준다. 리뷰에서는 맥락을 위해 제목도 함께 보여 준다.
     // 본문이 없거나 제목과 같은 문제는 제목만 보여 준다 (출처 표시 줄은 숨김).
@@ -950,7 +956,7 @@ export class InterviewSession {
   private answerCard(question: InterviewQuestion, item: InterviewSessionItem): HTMLElement {
     const card = this.element("article", "mia-interview-answer");
     card.append(this.element("h2", "", "모범답안"));
-    this.markdown(card, withoutSourceAttribution(question.answerMarkdown), question.filePath);
+    this.markdown(card, visibleAnswer(question), question.filePath);
     const groups = [
       { label: "핵심 키워드", keywords: question.coreKeywords, check: this.options.keywordCheck === true },
       { label: "보조 키워드", keywords: question.subKeywords },

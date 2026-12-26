@@ -191,3 +191,13 @@ it("실전에서는 제목(큰 주제) 없이 질문 본문만 보여 주고, �
   expect(doc.querySelector(".mia-interview-question").textContent).toContain("편서풍이 기후에 주는 영향을 설명하시오.");
   expect(doc.querySelector(".mia-interview-question h2").textContent).toBe("편서풍");
 });
+
+it("문제 번호는 제목 앞에 따로 보이고 질문·모범답안 글에서는 빠진다", async () => {
+  const numbered = question("a", { heading: "Q12. 편서풍의 영향은?", questionMarkdown: "Q12. 편서풍의 영향은?", answerMarkdown: "A12. 서안 해양성 기후를 만든다." });
+  const { session, doc, key } = fixture({ questions: [numbered] });
+  expect(doc.querySelector(".mia-interview-question h2").textContent).toBe("Q12 편서풍의 영향은?");
+  key("Enter");
+  await session.whenIdle();
+  key("Enter");
+  expect(doc.querySelector(".mia-interview-answer").textContent).not.toContain("A12");
+});

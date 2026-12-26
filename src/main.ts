@@ -14,6 +14,8 @@ import { openEditorWithNotice } from "./ui/editor-notice";
 import { MAX_FOLLOW_UPS, planFollowUpChanges } from "./core/follow-up";
 import type { ManagedQuestionDraft } from "./core/managed-question";
 import { MiaSettings, QuestionRecord, QuestionReviewState } from "./core/models";
+import { questionOrderSignature, questionOrderUnits } from "./core/question-order";
+import { parseQuestionFile } from "./core/question-parser";
 import { QuestionMetadataInput, assertQuestionUnchanged } from "./core/question-writer";
 import { MiaDataStore, sharedDataWriteQueue } from "./services/data-store";
 import { FollowUpLinks } from "./services/follow-up-links";
@@ -38,6 +40,7 @@ import { NightModeController } from "./ui/night-mode";
 import type { NightPreference } from "./services/study-ui-store";
 import { KeywordMeaningModal } from "./ui/keyword-modal";
 import { FollowUpModal } from "./ui/follow-up-modal";
+import { QuestionOrderModal } from "./ui/question-order-modal";
 import { QuestionDetailModal } from "./ui/question-detail-modal";
 import { dialogKey, ModalOpenGuard } from "./ui/modal-open-guard";
 import type { QuestionDetailSource } from "./ui/question-detail-view";
@@ -671,6 +674,22 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
     }));
   }
 
+  /** 같은 문제은행 파일 안에서 카드 순서를 옮기는 창. 순서와 번호는 지금 원문에서 새로 읽는다. */
+  async openQuestionOrder(question: QuestionRecord & { id: string }): Promise<void> {
+    await this.modalOpenGuard.openAsync(dialogKey("question-order", question.id), async () => {
+      const file = this.app.vault.getAbstractFileByPath(question.filePath);
+      if (!(file instanceof TFile)) throw new Error("문제 파일을 찾지 못했습니다.");
+      const records = parseQuestionFile(file.path, await this.app.vault.read(file)).questions;
+      const target = records.find(({ id }) => id === question.id);
+      if (!target) throw new Error("옮길 문제를 원문에서 찾지 못했습니다.");
+      const { units, index } = questionOrderUnits(records, target);
+      if (units.length < 2) throw new Error("자리를 바꿀 다른 카드가 없습니다.");
+      return new QuestionOrderModal(this.app, units, index, async (toIndex) => {
+        new Notice(await this.questions.reorder(question, toIndex, questionOrderSignature(records)));
+      });
+    });
+  }
+
   openQuestionPreview(question: QuestionRecord & { id: string }, restore: () => void, compareWith?: QuestionRecord & { id?: string }): void {
     const current = this.index.questionById(question.id) ?? question;
     this.modalOpenGuard.open(dialogKey("question-preview", question.id), () => new QuestionPreviewModal(
@@ -694,6 +713,7 @@ export default class MiaStudyPlugin extends Plugin implements MiaHost {
         study: () => { reportUiFailure(this.activateView([current.id])); },
         edit: () => openEditorWithNotice("문제 편집", () => this.openManagedQuestionEditor(current)),
         connections: () => openEditorWithNotice("문제 연결", () => this.openFollowUpEditor(current)),
+        reorder: () => openEditorWithNotice("순서 이동", () => this.openQuestionOrder(current)),
         remove: () => this.confirmDeleteQuestion(current),
         showKeyword: (target, label) => this.showKeywordMeaning(target, label, current.filePath),
         rate: (grade) => this.rateQuestionDirectly(current.id, grade, review),

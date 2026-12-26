@@ -1,5 +1,5 @@
 import { compareKeywords } from "../core/keyword-compare";
-import { withoutSourceAttribution } from "../core/source-attribution";
+import { visibleAnswer, visibleQuestion } from "../core/question-label";
 import { renderQuestionTitle } from "./question-title";
 import { App, Component, MarkdownRenderer, Modal } from "obsidian";
 import { QuestionRecord } from "../core/models";
@@ -97,8 +97,8 @@ export class QuestionPreviewModal extends Modal {
     const answer = parent.createDiv({ cls: "mia-markdown mia-answer" });
     await Promise.all([
       renderQuestionTitle(this.app, question.heading, heading, question.filePath, renderer),
-      prompt && MarkdownRenderer.render(this.app, withoutSourceAttribution(question.questionMarkdown), prompt, question.filePath, renderer),
-      MarkdownRenderer.render(this.app, withoutSourceAttribution(question.answerMarkdown), answer, question.filePath, renderer),
+      prompt && MarkdownRenderer.render(this.app, visibleQuestion(question), prompt, question.filePath, renderer),
+      MarkdownRenderer.render(this.app, visibleAnswer(question), answer, question.filePath, renderer),
     ]).catch((error: unknown) => console.error(error));
   }
 

@@ -1,6 +1,7 @@
 import { renderQuestionTitle } from "./question-title";
 import { App, Component, Modal, Notice, Setting, type TextComponent } from "obsidian";
 import { splitSourceAttributionFooter } from "../core/source-attribution";
+import { labelPrefix, normalizeQuestionNumber, splitAnswerLabel, splitQuestionLabel, type QuestionLabel } from "../core/question-label";
 import { keywordReferencesFromInput } from "../core/keyword-path";
 import type { ManagedQuestionDraft } from "../core/managed-question";
 import { QUESTION_TYPES, KeywordReference, QuestionRecord, QuestionType } from "../core/models";
@@ -100,6 +101,10 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
   private newSubject = "";
   private question: string;
   private answer: string;
+  /** 번호 칸의 값과, 편집 칸에서 떼어 낸 원래 번호 표기(Q12. / A12.). 저장 때 본문 앞에 되붙인다. */
+  private number: string;
+  private readonly questionLabel: QuestionLabel | null;
+  private readonly answerLabel: QuestionLabel | null;
   /** 편집 창에서 감춘 답 끝 원문 표기(앞 공백·구분선 포함). 저장 때 본문 뒤에 그대로 붙인다. */
   private readonly answerFooter: string;
   private type: QuestionType;
@@ -125,10 +130,14 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
   ) {
     super(app, "long");
     this.subject = existing?.subject ?? subjects[0] ?? "";
-    this.question = existing?.questionMarkdown ?? "";
+    this.questionLabel = existing ? splitQuestionLabel(existing.questionMarkdown) : null;
+    this.number = this.questionLabel?.number ?? "";
+    this.question = this.questionLabel?.body ?? existing?.questionMarkdown ?? "";
     // 답 끝의 원문 표기는 편집 창에 보이지 않게 하고, 저장할 때 그대로 되붙인다.
     const split = existing ? splitSourceAttributionFooter(existing.answerMarkdown) : null;
-    this.answer = split?.body ?? existing?.answerMarkdown ?? "";
+    const answer = split?.body ?? existing?.answerMarkdown ?? "";
+    this.answerLabel = splitAnswerLabel(answer, this.questionLabel?.number);
+    this.answer = this.answerLabel?.body ?? answer;
     this.answerFooter = split?.footer ?? "";
     this.type = existing?.questionType ?? "정의형";
     this.coreNames = existing?.coreKeywords.map((item) => item.raw).join(", ") ?? "";
@@ -148,6 +157,10 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
       .setDesc(this.subjects.length ? "입력하면 위에서 선택한 과목 대신 새 과목을 만들고 질문을 저장합니다." : "질문과 함께 새 과목을 만듭니다. 과목을 따로 추가할 필요가 없습니다.").addText((text) => {
       text.setPlaceholder(this.subjects.length ? "새 과목을 바로 추가할 때만 입력" : "예: 지리학").onChange((value) => { this.newSubject = value; });
     });
+    new Setting(this.contentEl.createDiv({ cls: "mia-editor-number" })).setName("문제 번호")
+      .setDesc("카드에 따로 표시되고 순서를 정합니다. 질문과 정답에는 적지 않아도 됩니다.").addText((text) => {
+        text.setPlaceholder("예: 12 또는 12-1").setValue(this.number).onChange((value) => { this.number = value; });
+      });
     new Setting(this.contentEl).setName("질문").setDesc("Markdown과 수식을 사용할 수 있습니다.").addTextArea((text) => {
       this.questionInput = text.inputEl;
       text.setPlaceholder("질문을 입력하세요.").setValue(this.question).onChange((value) => { this.question = value; });
@@ -230,13 +243,12 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
       status.setText("");
       let controls: Array<{ element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLButtonElement; disabled: boolean }> = [];
       try {
-        const question = this.question.trim();
-        const answerBody = this.answer.trim();
-        const answer = answerBody ? answerBody + this.answerFooter : "";
+        const number = normalizeQuestionNumber(this.number);
+        const { question, answer } = this.labeledContent(number ?? "");
         const coreKeywords = keywordReferencesFromInput(this.coreNames, this.keywordFolder);
         const subKeywords = keywordReferencesFromInput(this.subNames, this.keywordFolder);
         const subject = this.newSubject.trim() || this.subject;
-        const missing = !subject ? "과목 이름을 입력하세요." : !question ? "질문을 입력하세요." : !answer ? "정답을 입력하세요." : coreKeywords.length === 0 ? "핵심 키워드를 하나 이상 입력하세요." : "";
+        const missing = !subject ? "과목 이름을 입력하세요." : number === null ? "문제 번호는 12 또는 12-1처럼 숫자로 입력하세요." : !question ? "질문을 입력하세요." : !answer ? "정답을 입력하세요." : coreKeywords.length === 0 ? "핵심 키워드를 하나 이상 입력하세요." : "";
         if (missing) {
           status.addClass("mia-warning");
           status.setText(`${missing} 입력 내용은 유지됩니다.`);
@@ -288,6 +300,19 @@ export class ManagedQuestionModal extends KeyboardAwareModal {
       this.questionInput.focus({ preventScroll: true });
       this.questionInput.scrollIntoView({ block: "nearest" });
     }
+  }
+
+  /** 편집한 본문 앞에 번호 표기를, 답 뒤에 원문 표기를 되붙여 저장할 글을 만든다. */
+  private labeledContent(number: string): { question: string; answer: string } {
+    let question = this.question.trim();
+    const answer = this.answer.trim();
+    // 예전 습관대로 본문에 같은 번호를 또 적어도 번호가 두 번 저장되지 않게 한다.
+    const typed = splitQuestionLabel(question);
+    if (number && typed?.number === number) question = typed.body.trim();
+    return {
+      question: question && labelPrefix(this.questionLabel, number, `Q${number}. `) + question,
+      answer: answer && labelPrefix(this.answerLabel, number) + answer + this.answerFooter,
+    };
   }
 
   private renderMeaningFields(groups: ReadonlyArray<{ parent: HTMLElement; names: () => string }>): void {

@@ -104,6 +104,8 @@ describe("과목·Q번호순 정렬", () => {
     expect(questionNumber("**Q3.** 등고선")).toEqual([3]);
     expect(questionNumber("[Q4] 축척")).toEqual([4]);
     expect(questionNumber("Q1-2. 위도선")).toEqual([1, 2]);
+    expect(questionNumber("Q2. 2월 평균 기온")).toEqual([2]);
+    expect(questionNumber("Q3-3. 74번 국도")).toEqual([3, 3]);
     expect(questionNumber("위도와 Q5")).toBeNull();
     expect(questionNumber("Quiz 1")).toBeNull();
   });

@@ -5,7 +5,7 @@ import { Rating } from "ts-fsrs";
 import { StudyGrade } from "../core/fsrs-service";
 import { QuestionRecord, QuestionReviewState } from "../core/models";
 import { QuestionRecommendation } from "../core/recommendation-engine";
-import { withoutSourceAttribution } from "../core/source-attribution";
+import { visibleAnswer, visibleQuestion } from "../core/question-label";
 import { memorizationMarkSaveError } from "../services/memorization-mark-store";
 import { errorMessage } from "./error-message";
 import { ConfirmDeleteModal } from "./manage-modals";
@@ -23,6 +23,8 @@ export interface QuestionDetailActions {
   study: () => void;
   edit: () => void;
   connections: () => void;
+  /** 같은 과목 안에서 카드 순서 이동 */
+  reorder?: () => void;
   remove: () => void;
   showKeyword: (target: string, label: string) => void;
   rate: (grade: StudyGrade) => Promise<void>;
@@ -79,14 +81,16 @@ export class QuestionDetailView {
     metadata.createSpan({ text: question.questionType });
     if (question.createdAt) metadata.createSpan({ text: `생성 ${new Date(question.createdAt).toLocaleString("ko-KR")}` });
     if (question.updatedAt) metadata.createSpan({ text: `수정 ${new Date(question.updatedAt).toLocaleString("ko-KR")}` });
+    const { reorder } = this.source.actions;
+    if (reorder) this.actionButton(metadata, "순서 이동…", reorder, "reorder", "mia-detail-reorder");
 
     body.createEl("h3", { text: "질문" });
     const prompt = body.createDiv({ cls: "mia-markdown" });
-    await Promise.all([titleRender, MarkdownRenderer.render(this.app, withoutSourceAttribution(question.questionMarkdown), prompt, question.filePath, component)]);
+    await Promise.all([titleRender, MarkdownRenderer.render(this.app, visibleQuestion(question), prompt, question.filePath, component)]);
     if (!isCurrent()) return;
     body.createEl("h3", { text: "정답" });
     const answer = body.createDiv({ cls: "mia-markdown mia-answer" });
-    await MarkdownRenderer.render(this.app, withoutSourceAttribution(question.answerMarkdown), answer, question.filePath, component);
+    await MarkdownRenderer.render(this.app, visibleAnswer(question), answer, question.filePath, component);
     if (!isCurrent()) return;
 
     this.renderKeywords(body, "핵심 키워드", question.coreKeywords);

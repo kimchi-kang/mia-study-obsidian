@@ -5,7 +5,7 @@ import { Rating } from "ts-fsrs";
 import type { QuestionRecord } from "../core/models";
 import type { RegisteredQuestion } from "./question-detail-view";
 import { weaknessUrgency } from "../core/question-query";
-import { withoutSourceAttribution } from "../core/source-attribution";
+import { splitQuestionLabel, visibleQuestion } from "../core/question-label";
 import { renderQuestionTitle } from "./question-title";
 import type { StudyPageContext } from "./study-page-context";
 
@@ -84,7 +84,7 @@ export function renderQuestionRow(ctx: StudyPageContext, parent: HTMLElement, qu
     const label = `${LEECH_LAPSES}번 이상 잊은 문제 (잊은 횟수 ${review.card.lapses}회)`;
     heading.createSpan({ text: "자주 틀림", cls: "mia-leech", attr: { title: label, "aria-label": label } });
   }
-  const promptMarkdown = withoutHeadingLine(withoutSourceAttribution(question.questionMarkdown), question.heading);
+  const promptMarkdown = withoutHeadingLine(visibleQuestion(question), splitQuestionLabel(question.heading)?.body ?? question.heading);
   // 질문 본문 첫 줄이 제목과 같은 글이면 그 줄은 빼고, 남는 내용이 있을 때만 본문을 그린다.
   if (promptMarkdown.trim()) {
     const prompt = body.createDiv({ cls: "mia-row-prompt mia-markdown" });

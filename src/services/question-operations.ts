@@ -16,6 +16,7 @@ import {
 } from "../core/managed-question";
 import { rebaseMarkdownLinks } from "../core/markdown-links";
 import type { QuestionRecord } from "../core/models";
+import { moveQuestion, renumberLinkLabels } from "../core/question-order";
 import { parseQuestionFile } from "../core/question-parser";
 import {
   assertQuestionUnchanged,
@@ -309,6 +310,38 @@ export class QuestionOperations {
       throw new Error(`원본 문제는 저장됐지만 화면·연결 노트 갱신을 완료하지 못했습니다. 입력 내용은 유지됩니다. 다시 저장해 갱신을 재시도하세요. (${error instanceof Error ? error.message : String(error)})`, { cause: error });
     }
     if (keywordError) throw keywordError;
+  }
+
+  /**
+   * 같은 문제은행 안에서 순서를 옮긴다. 번호가 바뀐 문제를 가리키는 이어보기 링크 글자도 함께 맞추며,
+   * 여러 파일 중 하나라도 저장하지 못하면 모두 되돌린다. 복습 기록은 ID로 연결돼 있어 그대로다.
+   */
+  async reorder(question: RegisteredQuestion, toIndex: number, signature: string): Promise<string> {
+    const { app, index } = this.host;
+    const file = app.vault.getAbstractFileByPath(question.filePath);
+    if (!(file instanceof TFile)) throw new Error("문제 파일을 찾지 못했습니다.");
+    const managed = this.notes.containsQuestion(question);
+    if (managed) await this.notes.assertWritable(question.subject);
+    const { changes } = moveQuestion(await app.vault.read(file), question, toIndex, signature);
+    let updatedContent = "";
+    const writes: FileChange[] = [{ file, update: (content) => {
+      updatedContent = moveQuestion(content, question, toIndex, signature).content;
+      return updatedContent;
+    } }];
+    const linked = new Set(index.registered.filter(({ filePath, followUpIds }) => filePath !== question.filePath && followUpIds.some((id) => changes.has(id)))
+      .map(({ filePath }) => filePath));
+    for (const path of linked) {
+      const other = app.vault.getAbstractFileByPath(path);
+      if (other instanceof TFile) writes.push({ file: other, update: (content) => renumberLinkLabels(content, changes) });
+    }
+    await applyFileChanges(app.vault, writes);
+    try {
+      for (const write of writes) await index.refreshFile(write.file);
+      if (managed) await this.notes.sync(question.subject, await this.notes.questions(question.subject, new Map([[question.filePath, updatedContent]])));
+    } catch (error) {
+      throw new Error("순서는 저장됐지만 화면·과목 노트 갱신을 완료하지 못했습니다. 과목 노트를 다시 동기화하세요.", { cause: error });
+    }
+    return changes.size ? `카드 순서를 옮기고 번호 ${changes.size}개를 맞췄습니다.` : "카드 순서를 옮겼습니다.";
   }
 
   async delete(question: RegisteredQuestion): Promise<string> {

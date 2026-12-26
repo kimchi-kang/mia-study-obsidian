@@ -141,6 +141,8 @@ button.mia-progress-stat { cursor: pointer; }
 .mia-followup-list { min-height: min(128px, 42dvh); grid-auto-rows: max-content; align-content: start; max-height: min(52vh, 520px); overflow-y: auto; display: grid; gap: 8px; padding: 8px; }
 .mia-followup-option { display: flex; align-items: flex-start; gap: 10px; padding: 9px; cursor: pointer; }
 .mia-detail-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.mia-detail-meta > .mia-detail-reorder { min-height: 28px; height: auto; padding: 2px 12px; font-size: 12px; }
+.is-mobile .mia-detail-meta > .mia-detail-reorder { min-height: 44px; }
 .mia-keyword-detail-list { display: grid; gap: 6px; }
 .mia-history { color: var(--text-muted); display: grid; gap: 5px; max-height: 240px; overflow-y: auto; }
 .mia-detail-actions, .mia-result-actions { margin-top: 20px; }
@@ -855,6 +857,9 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-candidate-search { width: min(520px, 100%); margin: 12px 0; }
 .mia-question-section > h2 > p, .mia-preview-modal h3 > p { margin: 0; }
 .mia-question-heading > p { display: inline; margin: 0; }
+/* 제목 앞 문제 번호. 누를 수 없는 표시라 솟은 면 없이 파인 알약 모양으로 둔다. */
+.mia-question-number { display: inline-block; margin-right: .5em; padding: 0 .6em; border-radius: var(--mia-radius-pill); color: var(--mia-accent-text); box-shadow: var(--mia-shadow-inset); font-size: .72em; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.7; letter-spacing: 0; vertical-align: .14em; white-space: nowrap; }
+.mia-question-number ~ .mia-interview-markdown, .mia-question-number ~ .mia-interview-markdown > p { display: inline; }
 .mia-view .mia-filter-chips button { font-weight: 700; }
 .mia-view:is(.mia-route-questions, .mia-route-keywords) > :not(.mia-header) { max-width: var(--mia-study-width); margin-left: auto; margin-right: auto; }
 .mia-view .mia-detail-placeholder { margin: 0; padding: 24px 20px; }
@@ -1468,6 +1473,8 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
   max-width: 100%;
 }
 .mia-editor-modal-long textarea { resize: vertical; }
+/* 한 칸만 감싸고 있어 Obsidian이 첫·마지막 칸의 여백과 구분선을 없앤다. 다른 칸과 같게 되돌린다. */
+.modal .mia-editor-number > .setting-item:first-child:last-child { padding-block: 10px; border-top: 1px solid var(--mia-line); }
 .setting-item-control:has(> .mia-keyword-suggest) { flex-direction: column; align-items: stretch; }
 .mia-keyword-suggest:not([hidden]) { display: flex; flex-direction: column; gap: 4px; padding: 4px; background: var(--mia-panel); border-radius: var(--mia-radius-s); box-shadow: var(--mia-shadow-small); }
 .modal .mia-keyword-suggest button { min-height: 36px; justify-content: flex-start; text-align: left; white-space: normal; overflow-wrap: anywhere; }
@@ -1622,6 +1629,16 @@ body .workspace-split.mod-root .view-content.mia-view, body .mia-view.mia-view {
 .mia-controls-modal button { width: 100%; margin-top: 12px; }
 .mia-preview-modal { width: min(600px, calc(100vw - 28px)); max-height: min(80dvh, 760px); display: flex; flex-direction: column; }
 .mia-confirm-modal { width: min(560px, calc(100vw - 28px)); }
+/* 카드 순서 이동 창: 목록만 스크롤하고 이동 버튼·저장은 늘 보이게 둔다. */
+.mia-order-modal .mia-order-list { display: grid; gap: 6px; max-height: min(44dvh, 420px); padding: 4px; overflow-y: auto; overscroll-behavior: contain; }
+.modal.mia-order-modal .mia-order-row { display: flex; align-items: baseline; justify-content: flex-start; gap: 8px; width: 100%; height: auto; min-height: 40px; padding: 8px 12px; text-align: left; white-space: normal; }
+.is-mobile .modal.mia-order-modal .mia-order-row { min-height: 44px; }
+.mia-order-modal .mia-order-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.mia-order-modal .mia-order-row :is(.mia-question-number, small) { flex: none; margin: 0; }
+.mia-order-modal .mia-order-row small { color: var(--mia-muted); }
+.modal.mia-order-modal .mia-order-row[aria-current="true"] { box-shadow: var(--mia-shadow-inset); outline: 1px solid var(--mia-accent-text); outline-offset: -1px; font-weight: 700; }
+.mia-order-modal .mia-order-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.mia-order-modal .mia-order-steps button { padding-inline: 4px; }
 /* 암기 저장 위치 선택 창: 고를 버튼을 한 줄에 놓고, 좁으면 아래로 접는다. */
 .mia-choice-modal .mia-choice-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .mia-preview-modal h3 { line-height: 1.5; margin-top: 10px; font-size: var(--mia-preview-title); }
